@@ -1,0 +1,179 @@
+# Tasks: 스킬 구성과 콤보
+
+**Input**: `specs/006-skills-combos/` (plan.md, spec.md, research.md R1~R9, data-model.md, contracts/websocket.md, quickstart.md)
+
+**Tests**: 헌법 III. 각 이야기의 테스트를 먼저 쓰고 실패를 확인한 뒤 구현한다. 실패 확인 결과(어떤 검사가 왜 실패했는지)를 각 항목 끝에 적는다.
+
+## Format: `[ID] [P?] [Story] Description`
+
+- **[P]**: 다른 파일, 끝나지 않은 작업에 기대지 않음 → 병렬 가능
+- **[Story]**: US1(방향 + 네 버튼), US2(연속기), US3(띄우고 쫓기), US4(상·중·하단), US5(캔슬·게이지·필살), US6(탈출)
+
+## 모든 작업에 걸리는 규칙
+
+- 004 tasks.md의 "모든 작업에 걸리는 규칙"(TUNING·LOOKS 한 곳, `src/core/brawl/**` 순수 모듈·숫자 금지 린트, 판정은 서버만, i18n 키, 테스트 훅, 게임 이름 금지,
+  `claude/` 브랜치 미리보기, alarm 하나)을 그대로 따른다. 새 데이터(게이지·자세·콤보 수)는 개인정보가 아니다. 이런 필드를 더하는 PR 본문에 "개인정보 아님"을 적는다.
+- 기대값은 조정표 값으로 계산한 **정수 ms**를 표에 그대로 적는다(SC-003). 값이 바뀌면 표도 같이 바뀐다.
+- 콤보 판정(`comboHit`)의 규칙은 data-model "ComboState" 1~5가 진실의 원천이다. 표와 스펙이 실제로 모순될 때만 스펙을 고치고 판례를 남긴다.
+- 004 E2E·001 방 이동·채팅 E2E는 계속 통과해야 한다(SC-006). `us3-brawl-blocks`(3D F키 놓기)가 문서만 바꾼 PR에서 한 번 실패했다. 다시 보이면 재실행하지 말고 원인을 찾아 따로 고친다.
+
+---
+
+## Phase 1: Setup — 조정표와 프로토콜 v3
+
+- [ ] T001 [P] `tests/core/brawl/tuning.test.ts`: data-model "조정표에 더하는 항목"과 "기술 표"의 키·초기값이 `TUNING`과 하나씩 대응한다. 감쇠 열
+  `round(600 × 0.9^(n−1))` = 600·540·486·437·394·354·319(n = 1~7), 잽 이음 350 < 3타 경직 486, 마무리 뒤 새 잽 150 + 350 = 500 > 4타 경직 437(FR-011 문장)을 확인한다. 실패 확인.
+- [ ] T002 `src/core/brawl/tuning.ts`: 위 항목을 더한다(004 항목은 그대로). T001 통과.
+- [ ] T003 [P] `tests/core/protocol.test.ts`: 006 `contracts/websocket.md`도 예시 수집에 더한다. `skill.k` = `special`, `skill.d` 다섯 값만, `move.a = crouch`, `swing.move`·`gauge`·`to`,
+  `hits[].height`·`stunMs`·`real`·`gauge`, `launch.g`·`cause` `bounce|chase|dash`가 파싱되고 `join.v` 2는 `unsupported_version`. 실패 확인.
+- [ ] T004 `src/core/protocol.ts`: v3(`PROTOCOL_VERSION` 3), 위 필드. 001·004 `contracts/websocket.md`의 `join`·`welcome` 예시를 `"v": 3`으로, 004 welcome의 `fighters`에 `gauge`. T003 통과.
+
+**Checkpoint**: 기존 테스트 통과. 이 Phase만 머지돼도 화면은 바뀌지 않는다(서버가 `d`·`special`을 아직 무시).
+
+---
+
+## Phase 2: Foundational — 기술 결정·자세·콤보 판정 (모든 이야기의 전제)
+
+### Tests (먼저 작성, 실패 확인)
+
+- [ ] T005 [P] `tests/core/brawl/moves.test.ts`(FR-001·002·005·006): `moveOf(button, dir, airborne, chain)` 표 전체. 땅: 약 → jab1(연속기 단계는 chain), 아래 + 약 → lowKick,
+  강 → smash, 위 + 강 → launcher, 아래 + 강 → sweep, 잡기 → throw, 필살 → dash, 위 + 필살 → quake, 앞·뒤 + 버튼은 방향 없음과 같음. 공중: 약·아래 + 약 → airJab, 강 → airSmash,
+  위 + 강 → airLauncher, 아래 + 강 → spike, 필살 → dash, 잡기·위 + 필살 → null. 연속기 2·3타 다음 이음 간격 안: 앞·위·아래 + 약 → push·rise·lowSweep, 방향 없음 → 다음 단계, 3타 다음 방향 없음 → 새 jab1(4타째는 분기만).
+- [ ] T006 [P] `tests/core/brawl/posture.test.ts`(FR-013·014, R4): 아래 **표 P**의 16칸 + 정면 밖 "막음"은 맞음 + 날아가는 사람은 서 있음 + 경직 중 받은 `crouch`는 자세를 바꾸지 않음.
+  범위: 직선은 수직 거리 0.5m 이하(0.5 맞음, 0.51 빗나감), 옆걸음 1칸 뒤 빗나감, 넓은은 앞쪽 반(옆 90° 맞음, 뒤 빗나감), 사방은 뒤도 맞지만 공중의 사람(궤적·발 아래 빈칸)은 빗나감.
+- [ ] T007 [P] `tests/core/brawl/flight.test.ts`에 더함(FR-008, R5): `g` 없음 = 1과 모든 점이 같음, `g` = 2면 같은 시각의 낙하량이 두 배(간격 계산 그대로), 두 번 돌려 같은 점.
+- [ ] T008 [P] `tests/core/brawl/fighter.test.ts`에 더함(R3): 가장 큰 fighter(궤적·콤보 상태·캔슬·추격·게이지 모두, 피해 999.99…)의 `JSON.stringify` 길이 < 2048.
+- [ ] T009 [P] `tests/core/brawl/knockback.test.ts`에 더함(FR-024, R7): 필살 타격 정지 200·초필살 300, 캔슬로 나간 기술 + 30(마무리 150이면 180), 연속기 속도 계수는 `v`에만(같은 입력의 `s`·경직·타격 정지는 계수 1과 같음).
+- [ ] T010 [P] `tests/core/brawl/combo.test.ts`(FR-010·011·012·021·023, SC-003·SC-004): 아래 **표 C** 전부와 **속성 테스트 S**. 시각은 ms, 첫 타격 0. `comboHit`만 부른다(순수 함수).
+  "경직"은 타격 시각부터의 ms, 콤보 기술은 jab, 단발은 캔슬 없는 smash(0%, s = 20.4, 타격 정지 112, 004 경직 300). 실패 확인.
+
+**표 P — 자세 × 판정 (FR-013)**
+
+| 자세 | high | mid | low | grab |
+|---|---|---|---|---|
+| 서 있음 | 맞음 | 맞음 | 맞음 | 맞음 |
+| 서서 방어(정면) | 막음 | 막음 | 맞음 | 맞음 |
+| 앉음 | 빗나감 | 맞음 | 맞음 | 빗나감 |
+| 앉아 방어(정면) | 빗나감 | 맞음 | 막음 | 빗나감 |
+
+**표 C — 콤보 창·N·실제 수·경직 (각 행은 독립 시나리오, "→"는 그 타격의 결과)**
+
+| # | 시나리오 | 기대 |
+|---|---|---|
+| C1 | jab 8번, 각 타가 앞 타의 경직 안(350 간격) | N 1~8, real 1~8, 경직 600·540·486·437·394·354·319, 8타 경직 = 그 타격 정지 |
+| C2 | C1의 8타(시각 T, 타격 정지 h) 뒤 | 창은 T + h에 닫힘, `invulnUntil` = T + h + 500. T + h + 499의 타격은 맞지 않음(무적). T + h + 500 → N 6·real 1·경직 354, 이어 N 7(319)·N 8(상한, 다시 무적) = 무적 뒤 3타만에 상한 |
+| C3 | 7타에서 멈춤(창은 c = t7 + 319에 닫힘), c + 999에 jab | N 8(상한, 경직 = 타격 정지), real 1, "N HIT" 없음(real < 2) |
+| C4 | C3과 같고 c + 1000에 jab | N 1, real 1, 경직 600(보호는 미만: 1000은 밖) |
+| C5 | jab 한 대(경직 600), 정확히 600에 jab, 그 뒤로도 매번 경직이 끝나는 ms에 jab | 600 → 새 창, N 2·real 1·경직 540. 이어서 N 3·4…8(상한·무적). 경직 직후 단발로도 상한을 넘지 않음 |
+| C6 | jab 한 대, 599에 jab | 같은 창, N 2·real 2·경직 540 |
+| C7 | 보호 시간 밖(처음) 단발 smash | N 1·경직 300 = 004 그대로(FR-012, 004 US1 시나리오 7) |
+| C8 | jab(경직 600, 창 닫힘 600), 1000에 단발 smash | 보호 안: N 2·real 1·경직 round(300 × 0.9) = 270 |
+| C9 | 서서 정면 방어 중 jab을 막음(0%: s 0.212, 경직 31) | 콤보 상태 그대로(N·real·until·closedAt 불변), 경직 31 = 004 막은 경직 |
+| C10 | C9의 막은 경직 중(10)에 low(lowKick)를 맞음 | 창 안이 아님 → 새 창. 처음이면 N 1·real 1·경직 600 |
+| C11 | jab(닫힘 600), 800에 막음, 1500에 jab | 막음은 closedAt을 바꾸지 않음 → 1500 − 600 < 1000이라 N 2·real 1 |
+| C12 | 공격자 둘이 175 간격으로 번갈아 jab, N 7(1050)에서 멈춤 | 갇힘 1050 + 319 = 1369(약 1.4초), 그 뒤 1000 동안의 타격은 N 8, 1369 + 1000 이후는 N 1(판례 2026-11-27-skills-combos-clarify의 1.4초·1.0초) |
+| C13 | 같은 ms에 두 사람이 jab | 도착 순서대로: 첫째 N 1, 둘째 창 안 N 2·real 2 |
+| C14 | 넓은 공격(sweep 캔슬)이 세 사람을 맞힘 | 각자 자기 N(한 사람은 N 3이어도 다른 사람은 N 1) |
+| C15 | real 2·창 안·기력 50에 버스트 | 경직·창이 그 ms에 끝남, closedAt = 그 시각, 0.2초 무적, 기력 0. 그 뒤 999 안의 타격은 N + 1 |
+| C16 | 버스트 거부: real 1(보호로 N 6이어도) / 기력 49 / 경직 아님 | 아무 일도 없음(기력·상태 그대로) |
+| C17 | 밀쳐내기(버스트·가드 캔슬)를 맞음 | 창을 열거나 잇지 않음, N·real 불변, 게이지 0, 경직 = 004 공식(세기 6 → 240, 8 → 300) |
+| C18 | 벽 낙법·바닥 튕김 낙법으로 경직이 끝남 | until·closedAt = 낙법 시각, 보호는 거기서부터 |
+| C19 | 콤보 중 넉아웃 → 재시작 | 새 콤보 상태(N 0), 재시작 뒤 첫 타 N 1 |
+| C20 | 캔슬로 나간 smash가 맞음 | 콤보 경직(stunMaxMs × 감쇠), 타격 정지 + 30 |
+| C21 | 띄우기 두 번 / 새 창 | 둘째는 각도 35°의 일반 타격. 새 창이면 다시 뜸. 바닥 튕김도 창마다 1번, 둘째는 착지 |
+| C22 | 창 안 공중 타격 1·4·7번째 | 중력 배율 1.15·1.6·2(상한), 반올림 2자리 |
+| C23 | FR-011 캔슬 길(0%, 게이지 100에서 시작): jab 0·jab 350·jab 700·push 1050, smash 캔슬 1200(push 타격 정지 150 끝), dash 캔슬 1380(smash 타격 정지 150 + 30 끝) | 경직 600·540·486·437·394·354, real 6. 가장 이른 새 jab1(1550 = 1050 + 150 + 350)은 N 7(319, 창 1869까지), 다음 jab2(1900)는 창 밖(보호로 N 8) = 7타 안팎에서 끊김. 게이지가 300보다 적어 초필살 없음 |
+
+**속성 테스트 S (SC-004)**: 시드 고정 난수(외부 의존성 없이 mulberry32)로 공격자 1~4명, 타격 간격 0~1500ms, 기술·막음·단발을 섞은 2,000개 흐름 × 50개.
+매 타격 N ≤ 8, 상한 뒤 `invulnUntil` 전의 타격은 없음, real ≤ N, 앞 창이 닫힌 지 1000ms 이상 지나 열린 창은 N 1.
+
+### Implementation
+
+- [ ] T011 `src/core/brawl/moves.ts`, `posture.ts`: T005·T006 통과.
+- [ ] T012 `src/core/brawl/combo.ts`: `ComboState`, `comboHit`(data-model 1~5), 띄우기·바닥 튕김 횟수, 중력 배율. `flight.ts`의 `gravity × (g ?? 1)`, `knockback.ts`의 타격 정지·속도 계수. T007·T009·T010 통과.
+- [ ] T013 [P] `tests/core/brawl/brawl-session.test.ts`에 더함(R7): 0% 상대 1m 앞, 제자리에서 jab·jab·jab·push(350 간격)가 모두 닿는다(각 타 판정 위치가 1.5m 안: 1.00·1.01·1.12m).
+  계수 1인 `TUNING` 사본이면 4타가 빗나간다(값이 바뀌면 같이 바뀌게). 실패 확인.
+- [ ] T014 `src/core/brawl/fighter.ts`·`brawl-session.ts`: `skill {k, d}` → `moveOf` → 허용 검사(다시 쓰기 시간·캔슬·게이지·공중) → 범위(직선·넓은·사방) → 자세 → `resolveHit` → `comboHit` → 게이지 →
+  `swing`(`move`, `gauge`, `hits[].height·stunMs·real·gauge`). 막음·빗나감 처리, 앉기(`move.a`). 004 테스트 중 옆으로 비켜 선 사람을 잽으로 맞히던 경우는 직선 안으로 옮긴다(R4).
+  T013과 기존 brawl-session·worker 테스트 통과.
+
+**Checkpoint**: 서버가 006 판정을 한다. 화면은 004 버튼만 보내므로 그대로 동작한다.
+
+---
+
+## Phase 3: User Story 1 — 방향과 네 버튼으로 기술을 고른다 (P1) 🎯 MVP
+
+**Independent Test**: T015 통과, quickstart 1.
+
+- [ ] T015 [P] [US1] `tests/client/brawl-input.test.ts`에 더함: PC 키 J·K·L·O + Q(위)·C(아래) → `skill {k, d}`, 앞·뒤는 이동 입력과 보는 방향의 내적(≥ 0.5 / ≤ −0.5), 위·아래 + 강은 `hold` 없이 바로.
+  휴대폰: 버튼을 누른 뒤 0.1초 안에 버튼 크기의 절반 넘게 밀면 위·아래, 못 넘으면 방향 없음. 방어 버튼을 아래로 밀면 앉아 방어. 2D: 기술 방향 순환(없음 → 앞 → 위 → 아래) 값이 `d`. 실패 확인.
+- [ ] T016 [US1] `src/client/brawl/input.ts`, `room3d/Scene.tsx`(KEYS에 Q·C·Z·X·O), `room3d/TouchControls.tsx`(필살 버튼, 밀기 방향, 44×44px), `room2d/ArenaSide.tsx`(기술 방향·앉기·필살 버튼), `i18n/ko.ts`. T015 통과.
+- [ ] T017 [US1] `tests/e2e/us1-combo-moves.spec.ts`(브라우저 2개: PC 3D + 휴대폰 화면 3D, US1 시나리오 1~4): 같은 조합에서 같은 `swing.move`(테스트 훅). 2D 하나로도 같다. 실패 확인 뒤 통과.
+
+## Phase 4: User Story 2 — 연속기 (P1)
+
+**Independent Test**: T018·T019 통과, quickstart 2.
+
+- [ ] T018 [P] [US2] `tests/core/brawl/fighter.test.ts`에 더함(FR-005): 연속기 다음 타는 앞 타 **타격 시각** + 350부터 400 안(마무리 jab3 뒤의 분기도 타격 정지 150을 기다리지 않음), 1타는 004처럼 타격 정지 뒤부터,
+  늦으면 1타, 분기 뒤 약은 새 jab1, `readyAt`은 004 계열 시각 그대로. 실패 확인.
+- [ ] T019 [P] [US2] `tests/client/brawl-store.test.ts`에 더함(FR-023): `hits[].real` ≥ 2면 "real HIT", `at + stunMs`까지 다음 타가 없으면 `lingerMs` 뒤 지움, 넉아웃이면 바로 지움, 2D 글 기록에 한 줄. 실패 확인.
+- [ ] T020 [US2] `fighter.ts`(chain), `src/client/brawl/store.ts`·`looks.ts`(`comboHit`), 3D 머리 위 "N HIT", 2D 글 기록, i18n. T018·T019 통과.
+- [ ] T021 [US2] `tests/e2e/us2-combo-chain.spec.ts`(브라우저 2개, US2 시나리오 1·2): 0% 상대에게 4타 → 맞은 쪽 화면에 "4 HIT", 분기 방향마다 `swing.move`. 실패 확인 뒤 통과.
+
+## Phase 5: User Story 3 — 띄우고 쫓아가 공중에서 친다 (P2)
+
+**Independent Test**: T022 통과, quickstart 3.
+
+- [ ] T022 [P] [US3] `tests/core/brawl/brawl-session.test.ts`에 더함(FR-007·008·009, R5·R6): 띄우기 맞힘 → 500 안의 `air jump`는 땅에서도 `launch {cause: chase}`(목표 = 맞은 사람 궤적의 300 뒤 위치, 공중 점프 1번 씀),
+  501이면 무시. 공중 타격의 `launch.g`(C22). 내려찍기 → 윗면 `land` 사건이 `launch {cause: bounce}`(v = [vx, −vy × 0.5, vz], s × 0.5, 뚫림 검사 없음), 둘째는 `landed`, 0.2초 안 방어는 `landed {end: tech}`·경직 끝. 옆면은 004 벽 규칙. 실패 확인.
+- [ ] T023 [US3] `brawl-session.ts`(추격·바닥 튕김), 화면이 `g`로 궤적 재생(`store.ts`). T022 통과.
+- [ ] T024 [US3] `tests/e2e/us3-combo-air.spec.ts`(브라우저 2개, US3 시나리오 1~3, 2D 하나 포함). 실패 확인 뒤 통과.
+
+## Phase 6: User Story 4 — 상·중·하단을 읽고 막거나 피한다 (P2)
+
+**Independent Test**: T006 통과(Phase 2), T025 통과, quickstart 4.
+
+- [ ] T025 [P] [US4] `tests/client/brawl-store.test.ts`에 더함(FR-015): `hits[].height`마다 `LOOKS.height` 색·모양(서로 다르고 피해 % 색과 겹치지 않음), 2D 글 기록에 판정 이름. 실패 확인.
+- [ ] T026 [US4] 3D 앉기 모습(004 아바타를 낮춤, 005 전까지), 옆걸음 Z·X(1칸 0.2초, 화면 이동), 판정 표시(3D·2D), i18n. T025 통과.
+- [ ] T027 [US4] `tests/e2e/us4-combo-heights.spec.ts`(브라우저 2개, US4 시나리오 1~5, 2D 깊이 줄 = 옆걸음). 실패 확인 뒤 통과.
+
+## Phase 7: User Story 5 — 캔슬과 게이지로 필살까지 (P2)
+
+**Independent Test**: T028 통과, quickstart 5.
+
+- [ ] T028 [P] [US5] `tests/core/brawl/fighter.test.ts`·`brawl-session.test.ts`에 더함(FR-016~020): 아래 **표 K**. 실패 확인.
+
+**표 K — 캔슬·게이지·필살**
+
+| # | 시나리오 | 기대 |
+|---|---|---|
+| K1 | jab 맞힘(타격 정지 h), h ~ h + 150에 강 | 다시 쓰기 시간 없이 나감(캔슬). h + 151이면 캔슬 아님 → 강 계열 다시 쓰기 시간 기준 |
+| K2 | 막힌 jab / 빗나간 jab 뒤 강 | 캔슬 아님 |
+| K3 | 단계: 강 → 약 / 강 → 강 / 필살 → 초필살 | 거부 / 캔슬 / 게이지 300이면 캔슬 |
+| K4 | 게이지 99에 필살, 0에 초필살, 공중에서 위 + 필살 | 나가지 않고 게이지 그대로 |
+| K5 | 0%에 jab 맞힘 | 때린 사람 +6, 맞은 사람 +9. 막으면 실제 피해 0.6% → +1.2·+1.8. 상한 300 |
+| K6 | 넉아웃 / 재시작 / 판 시작·끝 / 출구로 나감 / 평화 구역 | 남음 / 남음 / 0 / fighter 삭제(0) / 차지 않음 |
+| K7 | 정면 방어로 막은 뒤 타격 정지 + 250 안에 필살, 게이지 100 | 게이지 −100, 때린 사람 `swing {move: guardPush}`(피해 0, 세기 8, 10°), 막은 경직 끝. +251이면 가드 캔슬이 아니다(막은 경직이 남았어도 창이 아니라 버스트도 거부, 경직이 끝났으면 보통 필살) |
+| K8 | 돌진: 길 위 1.5칸에 사람 / 1칸 앞에 블록 / 아무도 없음 | 그 사람을 맞히고 `to`는 그 앞 / 블록 앞에서 멈춤 / `to` = 2칸 앞, 빈 `hits`, 게이지는 씀 |
+| K9 | 초필살: 사방 2칸 안 땅의 셋 + 공중 하나 | 셋만 맞음, 타격 정지 300 |
+
+- [ ] T029 [US5] `fighter.ts`(cancel·gauge·guardCancel), `brawl-session.ts`(돌진·땅울림·가드 캔슬), 화면 캔슬 들고 있기(R9), 게이지 표시(3D 머리 위·2D 가장자리), i18n. T028 통과.
+- [ ] T030 [US5] `tests/e2e/us5-combo-cancel.spec.ts`(브라우저 2개, US5 시나리오 1~4). 실패 확인 뒤 통과.
+
+## Phase 8: User Story 6 — 콤보를 맞는 쪽이 빠져나온다 (P3)
+
+- [ ] T031 [P] [US6] `brawl-session.test.ts`에 더함(FR-021·022): C15·C16을 메시지로(버스트 `swing {move: burst}`, 1.5칸 안 밀어냄, 0.2초 무적), 콤보 중 이어 맞는 타격마다 방향 틀기 적용. 실패 확인.
+- [ ] T032 [US6] 버스트 처리와 화면(필살 버튼이 경직 중에는 버스트). T031 통과. `tests/e2e/us6-combo-burst.spec.ts`(브라우저 2개, US6 시나리오 1~3).
+
+## Phase 9: Polish
+
+- [ ] T033 `tests/bench/brawl-load/real.mjs`: `COMBO=1`이면 006 입력(방향 섞은 `skill`, 앉기 `move.a`, 방어)을 보낸다. 구현 뒤 로컬 N = 20 모임·흩어짐 3회씩, PR 미리보기에서 같은 시나리오(SC-005, R1).
+  기준(p95 50·p99 100ms, 50KB/s)을 넘으면 새 판례로 상한을 낮춘다. 결과를 research R1에 적는다.
+- [ ] T034 휴대폰 SC-002: 004 T060처럼 운영자가 실제 휴대폰으로 미리보기를 본다(입력 → 이펙트 0.1초, 버튼 44px, 밀기 방향). 결과를 여기에 적는다.
+- [ ] T035 SC-001·SC-002 시험(운영자와 지인 3명, 5분 안에 4타·띄우기 → 공중기, "타격이 다양하다" 2명 이상). 조정 후보(R9 캔슬 시간, R7 속도 계수)는 조정표로만 바꾸고 판례를 남긴다.
+- [ ] T036 `public/assets/CREDITS.md`: 새 이펙트가 있으면 CC0 출처 또는 생성 스크립트. 004·001 E2E 전부, `npm run check:docs`. `/ponytail:ponytail-review`로 과잉 구현을 걷어낸 뒤 머지.
+
+## Dependencies
+
+- Phase 1 → Phase 2 → US1 → US2 → (US3, US4, US5 병렬) → US6 → Polish. US5의 게이지 표시는 US2의 store 위에 얹힌다.
+- 한 PR에 한 Phase(또는 한 이야기)를 넣는다. 화면이 바뀌는 PR은 `claude/` 브랜치(미리보기).
