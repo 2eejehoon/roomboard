@@ -57,7 +57,8 @@ spec의 이름 ↔ 코드 키. 값은 spec과 research R8의 초기값이다. 00
   연속기 2·3타 다음(`chain.step` 2·3이고 이음 간격 안)의 앞·위·아래 + 약은 `push`·`rise`·`lowSweep`, 방향 없는 약은 다음 잽 단계(FR-005·FR-006).
 - `rise`·`launcher`·`airLauncher`는 "띄우기 기술"이다(FR-007). 창 안에서 `combo.launches`를 다 썼으면 각도만 `relaunchAngleDeg`로 바꾼 일반 타격이다.
 - 004 `jab3`는 그대로 마무리 타격(타격 정지 0.15초)이고, `push`·`rise`·`lowSweep`·`dash`·`quake`도 마무리다(FR-006·FR-019). `dash`·`quake`의 타격 정지는 `hitstop.specialMs`·`superMs`.
-- `chainSpeedScale`은 연속기 타격(`jab1`·`jab2`·`jab3`·`lowKick`, 땅에서)의 넉백 속도에만 곱한다(세기 `s`, 경직·타격 정지·벽 뚫림은 그대로, R7).
+- `chainSpeedScale`은 **열린 창 안에서 맞은**(`now < combo.until`) 땅 연속기 타격(`jab1`·`jab2`·`jab3`·`lowKick`)의 넉백 속도에만 곱한다. 창을 여는 첫 타와 혼자 맞힌 잽은 004 그대로 밀린다.
+  세기 `s`, 경직·타격 정지·벽 뚫림은 그대로다(R7).
 
 ## 경기 참가자 상태 Fighter에 더함 (`src/core/brawl/fighter.ts`)
 
@@ -65,13 +66,16 @@ spec의 이름 ↔ 코드 키. 값은 spec과 research R8의 초기값이다. 00
 |---|---|
 | gauge | 0~`gauge.max`. 때리면 준 피해 × `perDealt`, 맞으면 받은 피해 × `perTaken`(막은 피해 포함, 밀쳐내기는 피해 0이라 0). 넉아웃·재시작에도 남김(새 fighter에 옮김), 판 시작·끝과 경기장을 떠날 때(fighter 삭제) 0 |
 | crouching | 마지막으로 받아들인 `move.a === 'crouch'`(R3). 경직 중에 온 `move`의 `a`는 바꾸지 않는다(spec 엣지 케이스) |
-| chain | `{ step, at }`: 연속기 단계(1~3, 분기는 끝)와 그 타의 타격 시각. 다음 단계는 `at + cooldownMs` 이후 `jabChainMs` 안(FR-005). `cooldownUntil.jab`은 004처럼 타격 정지 뒤부터 |
+| readyAt | 다음 기술(어느 계열이든)을 쓸 수 있는 시각 = 타격 시각 + 그 스윙의 타격 정지 + 그 기술의 다시 쓰기 시간(004 `cooldownUntil` 셋을 하나로, 아래). 예외는 연속기의 다음 타(`chain`)와 캔슬(`cancel`) |
+| chain | `{ step, at }`: 연속기 단계(1~3, 분기는 끝)와 그 타의 타격 시각. 다음 단계는 `at + cooldownMs` 이후 `jabChainMs` 안(FR-005) |
 | cancel | `{ tier, from, until }` 또는 null. 맞힌 타격(막힘·빗나감 아님)마다 `from` = 타격 시각 + 그 스윙의 타격 정지, `until` = `from` + `cancel.windowMs`. 그 안의 같거나 뒤 단계 기술은 다시 쓰기 시간을 무시한다(FR-016) |
 | chaseUntil, chaseTarget | 띄우기 기술을 맞힌 시각 + `chase.windowMs`, 맞은 사람 peerId. 그 안의 `air jump`는 땅에서도 추격 점프(R6) |
 | guardCancelUntil, guardCancelFrom | 막은 순간 + 타격 정지 + `guardCancel.extraMs`, 막은 타격의 때린 사람(FR-020) |
 | combo | 아래 `ComboState` |
 
-- `cooldownUntil`의 키는 기술 계열 `jab | smash | throw | special`이다(약 계열·강 계열·잡기·필살). 004처럼 다른 계열은 막지 않는다.
+- 다시 쓰기 시간은 계열마다가 아니라 **하나**다(004 data-model의 기술별 `cooldownUntil`, PR #84 리뷰를 006이 넓힘). FR-016의 "앞 기술의 남은 다시 쓰기 시간 없이"와 엣지 케이스
+  "늦은 캔슬은 그 기술의 다시 쓰기 시간이 끝난 뒤에 나간다"는 앞 기술이 다음 기술을 막을 때만 뜻이 있다. 그래서 헛친 강펀치(0.8초)는 잽도 막는다(헛치면 틈이 생김).
+  캔슬이 아끼는 시간은 앞 기술의 다시 쓰기 시간(잽 → 강이면 0.35초)이다.
 - attachment는 2KB를 넘지 않는다(워커 런타임 상한, research R3). 가장 큰 fighter(궤적·콤보 상태 모두 있음)의 JSON 길이를 단위 테스트로 잰다.
 
 ## 콤보 상태 ComboState (`src/core/brawl/combo.ts`, 맞는 사람의 `fighter.combo`)
