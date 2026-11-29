@@ -69,6 +69,7 @@
 | [2026-11-27-map-lighting-for-characters](2026-11-27-map-lighting-for-characters.md) | 007 조명: 캐릭터가 돋보이는 키·필·림, 맵 품질 기준을 캐릭터와 같게 | 유효 |
 | [2026-11-27-skills-combos-spec](2026-11-27-skills-combos-spec.md) | 006 스킬 구성과 콤보: 방향 + 네 버튼, 콤보 창 안에서만 경직 상한 0.6초 | 일부 대체됨(재포위) |
 | [2026-11-27-skills-combos-clarify](2026-11-27-skills-combos-clarify.md) | 006 clarify: 필살·초필살 1종 고정, 재포위 보호, 휴대폰 버튼 4개 | 유효 |
+| [2026-11-29-skills-combos-plan](2026-11-29-skills-combos-plan.md) | 006 plan: 판정 부하 측정으로 20명 그대로, 콤보 창은 시각만, 프로토콜 v3, 연속기 속도 계수 | 유효 |
 
 ## 판례 쓰는 법
 

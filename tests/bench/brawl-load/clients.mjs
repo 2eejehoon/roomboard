@@ -1,5 +1,6 @@
 // Usage: node tests/bench/brawl-load/clients.mjs <N> [seconds=20] [skillsPerSec=3] [room=fresh] [channel=1] [url=ws://127.0.0.1:8787]
 // Same room and different channels in two processes load one DO with two brawling channels.
+// COMBO=1 (006 plan R1): skills carry a direction (the 006 judgement), every 4th move crouches, guard toggles once a second.
 // SPREAD=1 puts clients 3 m apart, out of reach: nobody flies, so every move is relayed and every skill is a swing to all.
 // N fake clients in one channel: move at 10/s (MOVE_RATE) and a skill at skillsPerSec each, all close together so most
 // skills hit. Prints latency from skill send to the attacker's result and to the last peer, and per-client downlink.
@@ -10,6 +11,11 @@ const [N, SECONDS = 20, RATE = 3] = args.slice(0, 3).map(Number);
 const [ROOM, CH = '1', URL = 'ws://127.0.0.1:8787'] = args.slice(3);
 const WARMUP_MS = 3000;
 const SPREAD = process.env.SPREAD === '1';
+// Spread spacing in m. COMBO's dash reaches 3.2 m, so its out-of-reach run needs GAP=4.
+const GAP = Number(process.env.GAP ?? 3);
+const COMBO = process.env.COMBO === '1';
+// jab chain, down-jab, launcher, sweep, smash, throw, special: the 006 mix of a chain with cancels.
+const combo = [['jab', 'none'], ['jab', 'none'], ['jab', 'down'], ['smash', 'up'], ['special', 'none'], ['jab', 'none'], ['smash', 'down'], ['throw', 'none']];
 const room = ROOM ?? `bench-${N}-${Date.now()}`;
 const sent = new Map(); // skill id -> { at, peers: remaining count, last: ms }
 const toAttacker = [];
@@ -22,7 +28,7 @@ const clients = await Promise.all(
   Array.from({ length: N }, (_, i) => new Promise((resolve) => {
     const ws = new WebSocket(`${URL}/${room}?ch=${CH}`);
     // Clustered: a 2 m square. Spread: own 3 m cell on a 5-wide grid from (6, 6), walking within ±0.5 m.
-    const home = SPREAD ? [6 + (i % 5) * 3, 6 + Math.floor(i / 5) * 3] : [16, 16];
+    const home = SPREAD ? [6 + (i % 5) * GAP, 6 + Math.floor(i / 5) * GAP] : [16, 16];
     const c = { i, ws, home, p: [home[0] - 1 + Math.random() * 2, 1, home[1] - 1 + Math.random() * 2], r: Math.random() * 2 * Math.PI, seq: 0 };
     ws.onopen = () => resolve(c);
     ws.onmessage = ({ data }) => {
@@ -52,12 +58,14 @@ const timers = clients.flatMap((c) => [
     const walk = (v, h) => Math.min(h + box, Math.max(h - box, v + (Math.random() - 0.5) * 0.4));
     c.p = [walk(c.p[0], c.home[0]), 1, walk(c.p[2], c.home[1])];
     c.r += (Math.random() - 0.5) * 0.6;
-    c.ws.send(JSON.stringify({ t: 'move', p: c.p, r: c.r, a: 'walk' }));
+    c.ws.send(JSON.stringify({ t: 'move', p: c.p, r: c.r, a: COMBO && c.i % 4 === Math.floor(performance.now() / 250) % 4 ? 'crouch' : 'walk' }));
   }, 100),
+  ...(COMBO ? [setInterval(() => c.ws.send(JSON.stringify({ t: 'guard', on: (c.guard = !c.guard) })), 1000)] : []),
   setInterval(() => {
     const id = `${c.i}.${++c.seq}`;
     sent.set(id, { at: performance.now(), peers: N - 1 });
-    c.ws.send(JSON.stringify({ t: 'skill', id, k: kinds[c.seq % kinds.length], c: 1 }));
+    const [k, d] = combo[c.seq % combo.length];
+    c.ws.send(JSON.stringify(COMBO ? { t: 'skill', id, k, d, c: 0 } : { t: 'skill', id, k: kinds[c.seq % kinds.length], c: 1 }));
   }, 1000 / RATE),
 ]);
 
@@ -67,7 +75,7 @@ setTimeout(async () => {
   const pct = (a, q) => (a.length ? a.toSorted((x, y) => x - y)[Math.min(a.length - 1, Math.floor(a.length * q))].toFixed(1) : '-');
   const row = (a) => `p50 ${pct(a, 0.5)} p95 ${pct(a, 0.95)} p99 ${pct(a, 0.99)} max ${pct(a, 1)} (n=${a.length})`;
   console.log(JSON.stringify({
-    N, spread: SPREAD, channel: CH, seconds: SECONDS, skillsPerSec: RATE,
+    N, spread: SPREAD && GAP, combo: COMBO, channel: CH, seconds: SECONDS, skillsPerSec: RATE,
     attackerMs: row(toAttacker),
     lastPeerMs: N > 1 ? row(toLastPeer) : '-',
     perClientMsgsPerSec: +(msgs / N / secs).toFixed(1),
