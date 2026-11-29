@@ -94,9 +94,8 @@
 - [ ] T012 `src/core/brawl/combo.ts`: `ComboState`, `comboHit`(data-model 1~5), 띄우기·바닥 튕김 횟수, 중력 배율. `flight.ts`의 `gravity × (g ?? 1)`, `knockback.ts`의 타격 정지·속도 계수. T007·T009·T010 통과.
 - [ ] T013 [P] `tests/core/brawl/brawl-session.test.ts`에 더함(R7): 0% 상대 1m 앞, 제자리에서 jab·jab·jab·push(350 간격)가 모두 닿는다(각 타 판정 위치가 1.5m 안: 1.06·1.07·1.18m).
   계수 1인 `TUNING` 사본이면 4타가 빗나간다(값이 바뀌면 같이 바뀌게). 혼자 맞힌 잽의 밀림은 004 값 그대로(004 flight·feel 테스트가 그대로 통과). 실패 확인.
-  계수 1인 `TUNING` 사본이면 4타가 빗나간다(값이 바뀌면 같이 바뀌게). 실패 확인.
 - [ ] T014 `src/core/brawl/fighter.ts`·`brawl-session.ts`: `skill {k, d}` → `moveOf` → 허용 검사(다시 쓰기 시간·캔슬·게이지·공중) → 범위(직선·넓은·사방) → 자세 → `resolveHit` → `comboHit` → 게이지 →
-  `swing`(`move`, `gauge`, `hits[].height·stunMs·real·gauge`). 막음·빗나감 처리, 앉기(`move.a`). 다시 쓰기 시간 하나(data-model `readyAt`): 004 "헛친 강펀치는 잽을 막지 않음"(PR #84) 테스트는 006 규칙(막음)으로 바꾼다.
+  `swing`(`move`, `gauge`, `hits[].height·stunMs·real·gauge`). 막음·빗나감 처리, 앉기(`move.a`). 다시 쓰기 시간 하나(data-model `readyAt`): 004 "헛친 강펀치는 잽을 막지 않음"(PR #84) 테스트는 006 규칙(막음)으로 바꾸고, 같은 PR에서 004 data-model의 `cooldownUntil` 행을 006 data-model `readyAt`으로 고친다(본문은 항상 최신).
   직선(R4) 때문에 004 단위·E2E 중 옆으로 비켜 선 사람을 잽으로 맞히던 경우는 직선 안으로 옮기고, E2E를 바꾸면 PR에 FR-014 때문이라고 적는다(SC-006).
   T013과 기존 brawl-session·worker 테스트 통과.
 
