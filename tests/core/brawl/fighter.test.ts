@@ -19,54 +19,77 @@ import { TUNING } from '../../../src/core/brawl/tuning.ts';
 
 const T = TUNING;
 const launch: Launch = { t: 1035, p: [30, 1, 12], v: [0.78, 0, 0], s: 1.3, cause: 'hit' };
+const press = (f: Fighter, k: 'jab' | 'smash' | 'throw', now: number) => trySkill(f, k, 'none', false, now, T);
 const jabAt = (f: Fighter, now: number, hitstopMs = 35) => {
-  const used = trySkill(f, 'jab', now, T);
+  const used = press(f, 'jab', now);
   if (used) commitSkill(f, used, now, hitstopMs, T);
   return used;
 };
 
-describe('skills (FR-007, FR-008, FR-012)', () => {
-  it('chains jabs 1 → 2 → 3 when each comes within 0.4 s of the last cooldown end, then starts over', () => {
+describe('skills (004 FR-007·008·012 as widened by 006 FR-005, data-model readyAt)', () => {
+  it('chains jabs 1 → 2 → 3 from each hit time + 350, within 0.4 s; after the 3rd a new jab1 waits for readyAt', () => {
     const f = newFighter(0, T);
     expect(jabAt(f, 0)?.id).toBe('jab1');
-    // cooldown end = 0 + 35 hitstop + 350 = 385
-    expect(f.cooldownUntil.jab).toBe(385);
-    expect(jabAt(f, 385 + 400)?.id).toBe('jab2');
-    expect(jabAt(f, f.cooldownUntil.jab)?.id).toBe('jab3');
-    expect(jabAt(f, f.cooldownUntil.jab)?.id).toBe('jab1');
+    // readyAt = 0 + 35 hitstop + 350; the chain's next hit counts from the hit time (FR-005).
+    expect(f.readyAt).toBe(385);
+    expect(press(f, 'jab', 349)).toBeNull();
+    expect(jabAt(f, 350)?.id).toBe('jab2');
+    expect(jabAt(f, 350 + 350 + 400, 150)?.id).toBe('jab3');
+    // jab3 hit at 1100 with the finisher hitstop 150: readyAt 1600, so no new jab1 at 1450 (FR-011: 150 + 350).
+    expect(press(f, 'jab', 1450)).toBeNull();
+    expect(jabAt(f, 1600)?.id).toBe('jab1');
   });
 
   it('a late jab starts at step 1 again', () => {
     const f = newFighter(0, T);
     jabAt(f, 0);
-    expect(jabAt(f, 385 + 401)?.id).toBe('jab1');
+    expect(jabAt(f, 350 + 401)?.id).toBe('jab1');
   });
 
-  it('ignores a skill before its own cooldown ends; a whiff waits only the skill time (no hitstop)', () => {
+  it('a branch after the 3rd hit does not wait for the finisher hitstop; a branch ends the chain', () => {
+    const f = newFighter(0, T);
+    jabAt(f, 0);
+    jabAt(f, 350);
+    jabAt(f, 700, 150);
+    const push = trySkill(f, 'jab', 'fwd', false, 1050, T)!;
+    expect(push.id).toBe('push');
+    commitSkill(f, push, 1050, 150, T);
+    expect(f.chain).toBeNull();
+    expect(press(f, 'jab', 1400)).toBeNull();
+    expect(press(f, 'jab', 1550)?.id).toBe('jab1');
+  });
+
+  it('ignores a move before readyAt; a whiff waits only the move time (no hitstop)', () => {
     const f = newFighter(0, T);
     jabAt(f, 0, 0);
-    expect(f.cooldownUntil.jab).toBe(350);
-    expect(trySkill(f, 'jab', 349, T)).toBeNull();
-    expect(trySkill(f, 'jab', 350, T)).not.toBeNull();
+    expect(f.readyAt).toBe(350);
+    expect(press(f, 'smash', 349)).toBeNull();
+    expect(press(f, 'smash', 350)).not.toBeNull();
   });
 
-  it('each skill has its own cooldown: a whiffed smash does not hold back a jab or a throw (FR-012, PR #84 review)', () => {
+  it('one readyAt for every move: a whiffed smash holds back a jab and a throw too (006 data-model, widens PR #84)', () => {
     const f = newFighter(0, T);
-    const smash = trySkill(f, 'smash', 0, T)!;
+    const smash = press(f, 'smash', 0)!;
     commitSkill(f, smash, 0, 0, T);
-    expect(trySkill(f, 'smash', 799, T)).toBeNull();
-    expect(trySkill(f, 'jab', 1, T)?.id).toBe('jab1');
-    expect(trySkill(f, 'throw', 1, T)?.id).toBe('throw');
+    expect(press(f, 'jab', 799)).toBeNull();
+    expect(press(f, 'throw', 799)).toBeNull();
+    expect(press(f, 'jab', 800)?.id).toBe('jab1');
   });
 
-  it('smash charge runs from hold to the skill, capped at 1 s; no hold is no charge', () => {
+  it('smash charge runs from hold to the skill, capped at 1 s; no hold is no charge; up + smash does not charge', () => {
     const f = newFighter(0, T);
     holdSmash(f, 100);
-    expect(trySkill(f, 'smash', 700, T)).toEqual({ id: 'smash', chargeMs: 600 });
+    expect(press(f, 'smash', 700)).toEqual({ id: 'smash', chargeMs: 600 });
     expect(f.holdAt).toBeNull();
     holdSmash(f, 1000);
-    expect(trySkill(f, 'smash', 4000, T)?.chargeMs).toBe(1000);
-    expect(trySkill(f, 'smash', 5000, T)?.chargeMs).toBe(0);
+    expect(press(f, 'smash', 4000)?.chargeMs).toBe(1000);
+    expect(press(f, 'smash', 5000)?.chargeMs).toBe(0);
+    holdSmash(f, 6000);
+    expect(trySkill(f, 'smash', 'up', false, 6500, T)).toEqual({ id: 'launcher', chargeMs: 0 });
+  });
+
+  it('no throw in the air (nothing happens)', () => {
+    expect(trySkill(newFighter(0, T), 'throw', 'none', true, 0, T)).toBeNull();
   });
 });
 
@@ -107,7 +130,7 @@ describe('roll, stamina, hitstun (FR-003, FR-011)', () => {
     const f = newFighter(0, T);
     takeHit(f, { damage: 3, hitstunMs: 52 }, launch, 1000);
     expect(canAct(f, 1051)).toBe(false);
-    expect(trySkill(f, 'jab', 1051, T)).toBeNull();
+    expect(press(f, 'jab', 1051)).toBeNull();
     expect(tryRoll(f, 1051, T)).toBe(false);
     setGuard(f, true, 1040);
     expect(f.guardPressedAt).toBe(1040);
@@ -119,7 +142,7 @@ describe('roll, stamina, hitstun (FR-003, FR-011)', () => {
     const f = newFighter(0, T);
     takeHit(f, { damage: 3, hitstunMs: 52 }, launch, 1000);
     expect(f.flight).toEqual(launch);
-    expect(trySkill(f, 'jab', 1052, T)?.id).toBe('jab1');
+    expect(press(f, 'jab', 1052)?.id).toBe('jab1');
     expect(tryRoll(f, 1052, T)).toBe(true);
     expect(f.flight).toEqual(launch);
   });

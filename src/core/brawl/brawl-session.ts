@@ -4,9 +4,12 @@ import type { ClientMessage, ServerMessage } from '../protocol.ts';
 import type { Outbox, Participant } from '../room-session.ts';
 import type { Vec3 } from '../themes.ts';
 import { buildGrid, canPlace, cellKey, hitBlock, inArena, placeBlock, removeBlock, startPoint, targetCell, type Arena, type Block, type Cell, type Changes, type Grid } from './arena.ts';
-import { canAct, commitSkill, facesFront, holdSmash, inReach, isGuarding, newFighter, setGuard, takeHit, tryRoll, trySkill, type Fighter } from './fighter.ts';
-import { crosses, hitWall, positionAt, simulate, type Flight, type Launch } from './flight.ts';
-import { facingDir, launchVector, resolveHit, roundTo, steer } from './knockback.ts';
+import { comboHit } from './combo.ts';
+import { canAct, commitSkill, facesFront, holdSmash, newFighter, setGuard, takeHit, tryRoll, trySkill, type Fighter } from './fighter.ts';
+import { crosses, hitWall, onGround, positionAt, simulate, type Flight, type Launch } from './flight.ts';
+import { chainSpeedScale, facingDir, launchVector, resolveHit, roundTo, steer } from './knockback.ts';
+import type { Dir, MoveId } from './moves.ts';
+import { inArea, postureOf, postureResult } from './posture.ts';
 import { isOver, playing, ranks, startMatch, type Match } from './match.ts';
 import type { Tuning } from './tuning.ts';
 
@@ -86,7 +89,8 @@ export class BrawlSession {
     else if (msg.t === 'guard') setGuard(f, msg.on, now);
     else if (msg.t === 'roll') tryRoll(f, now, this.tuning);
     // Until 006 Phase 2 the server picks no move from the direction and has no special (tasks Phase 1 checkpoint).
-    else if (msg.t === 'skill') return msg.k === 'special' ? none : this.swing(me, msg.k, msg.nonce, members, now);
+    // shortcut: special (dash, quake, burst, guard cancel) is 006 Phase 7·8; until then it is ignored like a refused skill.
+    else if (msg.t === 'skill') return msg.k === 'special' ? none : this.swing(me, msg.k, msg.d ?? 'none', msg.nonce, members, now);
     else if (msg.t === 'block') return this.block(me, msg, members, now);
     else if (msg.t === 'match_start') return this.start(members, now);
     else if (msg.t === 'air') return this.air(me, msg.k, members, now);
@@ -153,7 +157,7 @@ export class BrawlSession {
       blocks: [...this.changed].map(([key, b]) => (b ? [b.cell, b.kind, b.hp] : [key.split(',').map(Number) as Cell, null, 0])),
       fighters: members
         .filter(armed)
-        .map((p) => ({ peerId: p.peerId, damage: Math.round(p.fighter.damage), launch: p.fighter.flight, stocks: playing(this.match, p.peerId)?.stocks ?? null, gauge: 0 })),
+        .map((p) => ({ peerId: p.peerId, damage: Math.round(p.fighter.damage), launch: p.fighter.flight, stocks: playing(this.match, p.peerId)?.stocks ?? null, gauge: Math.round(p.fighter.gauge) })),
       match: this.match && this.running(this.match.startedAt),
     };
   }
@@ -318,44 +322,85 @@ export class BrawlSession {
     return everyone(members, { t: 'respawned', peerId: me.peerId, p, at });
   }
 
-  private swing(me: Armed, k: 'jab' | 'smash' | 'throw', nonce: string | undefined, members: Participant[], now: number): Outbox {
+  // In the air: not on a block top now (006 R6), whatever the client's move.a says.
+  private airborne(p: Participant, now: number): boolean {
+    return !onGround(this.arena, this.grid, this.position(p, now));
+  }
+
+  // 006 T014: button + direction → move → allowed → area → posture → resolveHit → comboHit → gauge (data-model, contracts swing).
+  private swing(me: Armed, k: 'jab' | 'smash' | 'throw', d: Dir, nonce: string | undefined, members: Participant[], now: number): Outbox {
     const t = this.tuning;
-    const used = trySkill(me.fighter, k, now, t);
+    const meAir = this.airborne(me, now);
+    const used = trySkill(me.fighter, k, d, meAir, now, t);
     if (!used) return none;
     const from = this.position(me, now);
     // The peace zone (FR-013) is everywhere outside the arena box, whatever state a fighter carries.
     if (!inArena(this.arena, from)) return none;
+    const skill = t.skills[used.id];
     const facing = facingDir(me.pose.r);
     const targets = members
       .filter(armed)
       .filter((o) => o !== me && o.fighter.knockedOutAt === null && now >= o.fighter.invulnUntil)
-      .map((o) => ({ o, at: this.position(o, now) }))
+      .map((o) => ({ o, at: this.position(o, now), air: this.airborne(o, now) }))
       .filter(({ at }) => inArena(this.arena, at))
-      .filter(({ at }) => inReach(from, me.pose.r, at, t.skills[used.id].reach, t))
+      .filter(({ at, air }) => inArea(skill.area, from, me.pose.r, at, skill.reach, !air, t))
       .sort((a, b) => dist(from, a.at) - dist(from, b.at))
-      .slice(0, k === 'throw' ? 1 : undefined);
-    const dir = k === 'throw' ? (unit(me.fighter.inputDir) ?? facing) : facing;
-    const hits: Hit[] = targets.map(({ o, at }) => {
-      const guarded = k !== 'throw' && isGuarding(o.fighter, now) && facesFront(at, o.pose.r, from, t);
-      const r = resolveHit({ before: o.fighter.damage, skill: used.id, chargeMs: used.chargeMs, guarded }, t);
+      .slice(0, used.id === 'throw' ? 1 : undefined);
+    const dir = used.id === 'throw' ? (unit(me.fighter.inputDir) ?? facing) : facing;
+    const hits: Hit[] = [];
+    for (const { o, at, air } of targets) {
+      const of = o.fighter;
+      const outcome = postureResult(skill.height, postureOf(of, now, facesFront(at, o.pose.r, from, t), air));
+      if (outcome === 'miss') continue;
+      const guarded = outcome === 'block';
+      const inWindow = now < of.combo.until;
+      const r = resolveHit({ before: of.damage, skill: used.id, chargeMs: used.chargeMs, guarded }, t);
       const s = roundTo(r.strength, t.precision.v);
+      const c = comboHit(
+        of.combo,
+        { guarded, combo: skill.combo === true, hitstopMs: r.hitstopMs, stunMs: r.hitstunMs, airborne: air, launcher: LAUNCHERS.includes(used.id), spike: used.id === 'spike' },
+        now,
+        t,
+      );
+      const angle = c.relaunch ? t.combo.relaunchAngleDeg : skill.angleDeg;
       const launch: Launch = {
         t: now + r.hitstopMs,
         p: at.map((v) => roundTo(v, t.precision.p)) as Vec3,
-        v: steer(launchVector(t.skills[used.id].angleDeg, dir, s, t), o.fighter.inputDir, t),
+        v: steer(launchVector(angle, dir, s * chainSpeedScale(used.id, inWindow && !guarded, t), t), of.inputDir, t),
         s,
         cause: 'hit',
+        ...(c.g !== undefined && { g: c.g }),
       };
-      takeHit(o.fighter, r, launch, now);
-      const stunMs = Math.round(o.fighter.stunUntil - now);
-      return { peerId: o.peerId, damage: Math.round(r.damage), guarded, hitstopMs: r.hitstopMs, height: t.skills[used.id].height, stunMs, real: guarded ? 0 : 1, gauge: 0, launch };
-    });
+      // FR-017: the % dealt, blocked % included.
+      const dealt = r.damage - of.damage;
+      takeHit(of, { damage: r.damage, hitstunMs: c.stunMs }, launch, now);
+      of.combo = c.c;
+      if (c.invulnUntil !== null) of.invulnUntil = c.invulnUntil;
+      me.fighter.gauge = Math.min(t.gauge.max, me.fighter.gauge + dealt * t.gauge.perDealt);
+      of.gauge = Math.min(t.gauge.max, of.gauge + dealt * t.gauge.perTaken);
+      const real = guarded ? 0 : c.c.real;
+      hits.push({ peerId: o.peerId, damage: Math.round(r.damage), guarded, hitstopMs: r.hitstopMs, height: skill.height, stunMs: c.stunMs, real, gauge: Math.round(of.gauge), launch });
+    }
     const hitstopMs = Math.max(0, ...hits.map((h) => h.hitstopMs));
     const readyAt = commitSkill(me.fighter, used, now, hitstopMs, t);
-    const swing: ServerMessage = { t: 'swing', peerId: me.peerId, k, move: used.id, ...(used.step && { step: used.step }), at: now, hitstopMs, readyAt, gauge: 0, hits };
+    const swing: ServerMessage = {
+      t: 'swing',
+      peerId: me.peerId,
+      k,
+      move: used.id,
+      ...(used.step && { step: used.step }),
+      at: now,
+      hitstopMs,
+      readyAt,
+      gauge: Math.round(me.fighter.gauge),
+      hits,
+    };
     return { send: members.map((p) => ({ to: p.peerId, msg: p === me && nonce !== undefined ? { ...swing, nonce } : swing })) };
   }
 }
+
+// FR-007: the moves that launch once per window.
+const LAUNCHERS: readonly MoveId[] = ['rise', 'launcher', 'airLauncher'];
 
 const dist = (a: Vec3, b: Vec3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 function unit(d: [number, number] | null): [number, number] | null {

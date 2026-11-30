@@ -24,6 +24,16 @@ describe('simulate (R3, SC-003, SC-004)', () => {
     expect(points[30][0]).toBe(30.5);
   });
 
+  it('006 gravity scale g (FR-008, R5): none is 1, 2 falls twice as far by the same time, the same points twice', () => {
+    const l = launch([30.5, 9, 12.5], [1, 0, 0]);
+    expect(run({ ...l, g: 1 })).toEqual(run(l));
+    const one = run(l).points;
+    const two = run({ ...l, g: 2 }).points;
+    for (const i of [1, 10, 20]) expect(9 - two[i][1]).toBeCloseTo(2 * (9 - one[i][1]), 9);
+    expect(two[20][0]).toBe(one[20][0]);
+    expect(run({ ...l, g: 1.15 })).toEqual(run({ ...l, g: 1.15 }));
+  });
+
   it('lands on a block top from above and ends there without sliding (FR-019)', () => {
     const { end, points } = run(launch([30.5, 1, 12.5], [2, 5, 0], 5));
     expect(end.kind).toBe('land');

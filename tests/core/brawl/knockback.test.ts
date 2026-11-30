@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { facingDir, launchVector, resolveHit } from '../../../src/core/brawl/knockback.ts';
+import { chainSpeedScale, facingDir, launchVector, resolveHit } from '../../../src/core/brawl/knockback.ts';
 import { TUNING, type Tuning } from '../../../src/core/brawl/tuning.ts';
 
 // Strength is a float sum (1 + 3 × 0.1 is 1.3000000000000003); it is rounded only when it goes into a launch.
@@ -76,5 +76,42 @@ describe('launchVector (FR-004, R3)', () => {
     const [x, z] = facingDir(Math.PI);
     expect(x).toBeCloseTo(0);
     expect(z).toBeCloseTo(-1);
+  });
+});
+
+describe('006 hitstop and the chain speed scale (FR-006·FR-024, R7)', () => {
+  it('branch finishers stop 150 even at 0% (a finisher, not the strength formula)', () => {
+    for (const skill of ['push', 'rise', 'lowSweep'] as const) expect(hit({ skill }).hitstopMs, skill).toBe(TUNING.hitstop.maxMs);
+    // The formula would give less: push at 0% is s = 5 + 6 × 0.7 = 9.2 → 30 + 36.8.
+    expect(hit({ skill: 'push' }).strength).toBeCloseTo(9.2, 9);
+  });
+
+  it('special 200, super 300', () => {
+    expect(hit({ skill: 'dash' }).hitstopMs).toBe(200);
+    expect(hit({ skill: 'quake' }).hitstopMs).toBe(300);
+  });
+
+  it('a cancelled move stops 30 longer: smash 112 → 142, a finishing smash 150 → 180, dash 200 → 230', () => {
+    expect(hit({ skill: 'smash' }).hitstopMs).toBe(112);
+    expect(hit({ skill: 'smash', cancelled: true }).hitstopMs).toBe(142);
+    expect(hit({ skill: 'smash', before: 100, cancelled: true }).hitstopMs).toBe(180);
+    expect(hit({ skill: 'dash', cancelled: true }).hitstopMs).toBe(230);
+    // Only the hitstop changes.
+    const plain = hit({ skill: 'smash' });
+    const cancelled = hit({ skill: 'smash', cancelled: true });
+    expect([cancelled.damage, cancelled.strength]).toEqual([plain.damage, plain.strength]);
+  });
+
+  it('the chain speed scale is 0.25 only for a ground chain hit inside an open window, 1 otherwise', () => {
+    for (const skill of ['jab1', 'jab2', 'jab3', 'lowKick'] as const) {
+      expect(chainSpeedScale(skill, true, TUNING), skill).toBe(0.25);
+      // The hit that opens the window (or a lone jab) is not scaled.
+      expect(chainSpeedScale(skill, false, TUNING), skill).toBe(1);
+    }
+    for (const skill of ['push', 'rise', 'lowSweep', 'airJab', 'smash', 'launcher', 'dash'] as const) expect(chainSpeedScale(skill, true, TUNING), skill).toBe(1);
+    // It scales v only: the same s gives a launch 0.25 as fast.
+    const s = hit({}).strength;
+    const v = launchVector(0, [1, 0], s * chainSpeedScale('jab1', true, TUNING), TUNING);
+    expect(v[0]).toBeCloseTo(launchVector(0, [1, 0], s, TUNING)[0] * 0.25, 2);
   });
 });

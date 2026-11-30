@@ -1,8 +1,10 @@
 // A fighter's state and what it may do (data-model.md "Fighter", FR-007~012, FR-034). Times are server ms; only values and
 // times are stored, so the state survives in a socket attachment (R6).
 import type { Vec3 } from '../themes.ts';
+import { newCombo, type ComboState } from './combo.ts';
 import type { Launch } from './flight.ts';
 import { facingDir, type SkillId } from './knockback.ts';
+import { isBranch, moveOf, type Button, type Dir } from './moves.ts';
 import type { Tuning } from './tuning.ts';
 
 export type Fighter = {
@@ -11,10 +13,13 @@ export type Fighter = {
   staminaAt: number;
   stunUntil: number;
   invulnUntil: number;
-  // Per skill (FR-012): a whiffed smash does not hold back a jab.
-  cooldownUntil: Record<'jab' | 'smash' | 'throw', number>;
-  jabStep: number;
-  jabAt: number;
+  // One for every move (006 data-model readyAt): a whiffed smash holds back a jab too. Only the chain's next hit skips it.
+  readyAt: number;
+  // The jab chain step (1~3) and the time of its hit (006 FR-005); null after a branch or another move.
+  chain: { step: number; at: number } | null;
+  crouching: boolean;
+  gauge: number;
+  combo: ComboState;
   holdAt: number | null;
   guarding: boolean;
   guardPressedAt: number | null;
@@ -34,9 +39,11 @@ export const newFighter = (now: number, t: Tuning): Fighter => ({
   staminaAt: now,
   stunUntil: 0,
   invulnUntil: 0,
-  cooldownUntil: { jab: 0, smash: 0, throw: 0 },
-  jabStep: 0,
-  jabAt: 0,
+  readyAt: 0,
+  chain: null,
+  crouching: false,
+  gauge: 0,
+  combo: newCombo(),
   holdAt: null,
   guarding: false,
   guardPressedAt: null,
@@ -62,23 +69,38 @@ export function holdSmash(f: Fighter, now: number): void {
   if (canAct(f, now)) f.holdAt = now;
 }
 
-// The skill a press turns into now, or null if refused. The jab chain counts from the last jab's cooldown end (FR-012).
-export function trySkill(f: Fighter, k: 'jab' | 'smash' | 'throw', now: number, t: Tuning): UsedSkill | null {
-  const holdAt = f.holdAt;
-  if (k === 'smash') f.holdAt = null;
-  if (!canAct(f, now) || now < f.cooldownUntil[k]) return null;
-  if (k === 'throw') return { id: 'throw', chargeMs: 0 };
-  if (k === 'smash') return { id: 'smash', chargeMs: holdAt === null ? 0 : Math.min(now - holdAt, t.smashChargeMs) };
-  const step = f.jabStep > 0 && f.jabStep < t.jabSteps && now - f.jabAt <= t.jabChainMs ? f.jabStep + 1 : 1;
-  return { id: `jab${step}` as SkillId, step, chargeMs: 0 };
+// 006 FR-003: crouching is the last move.a taken out of hitstun (spec Edge Cases).
+export function setCrouch(f: Fighter, on: boolean, now: number): void {
+  if (canAct(f, now)) f.crouching = on;
 }
 
-// Cooldown from the attacker's hitstop end (FR-012). Returns readyAt.
+// The chain step that may be followed now: from the hit time + the jab cooldown, for jabChainMs (006 FR-005). 0 = none.
+function chainStep(f: Fighter, now: number, t: Tuning): number {
+  const from = f.chain && f.chain.at + t.skills[`jab${f.chain.step}` as SkillId].cooldownMs;
+  return f.chain && from !== null && now >= from && now - from <= t.jabChainMs ? f.chain.step : 0;
+}
+
+// The move a press turns into now, or null if refused: the one readyAt, except the chain's next hit (006 FR-005·FR-026).
+export function trySkill(f: Fighter, k: Button, d: Dir, airborne: boolean, now: number, t: Tuning): UsedSkill | null {
+  const holdAt = f.holdAt;
+  if (k === 'smash') f.holdAt = null;
+  if (!canAct(f, now)) return null;
+  const step = k === 'jab' && !airborne ? chainStep(f, now, t) : 0;
+  const id = moveOf(k, d, airborne, step);
+  // The next jab or a branch skips readyAt; a new jab1 after the 3rd or a low kick waits for it (FR-011).
+  const chained = step > 0 && (id === `jab${step + 1}` || isBranch(id));
+  if (!id || (!chained && now < f.readyAt)) return null;
+  // Only the plain smash charges (R3: up / down + smash do not).
+  if (id === 'smash') return { id, chargeMs: holdAt === null ? 0 : Math.min(now - holdAt, t.smashChargeMs) };
+  const jab = /^jab(\d)$/.exec(id);
+  return jab ? { id, step: Number(jab[1]), chargeMs: 0 } : { id, chargeMs: 0 };
+}
+
+// readyAt from the attacker's hitstop end (004 FR-012); a jab of the chain also keeps its hit time (FR-005). Returns readyAt.
 export function commitSkill(f: Fighter, used: UsedSkill, now: number, hitstopMs: number, t: Tuning): number {
-  const readyAt = now + hitstopMs + t.skills[used.id].cooldownMs;
-  f.cooldownUntil[used.step ? 'jab' : (used.id as 'smash' | 'throw')] = readyAt;
-  if (used.step) [f.jabStep, f.jabAt] = [used.step, readyAt];
-  return readyAt;
+  f.readyAt = now + hitstopMs + t.skills[used.id].cooldownMs;
+  f.chain = used.step ? { step: used.step, at: now } : null;
+  return f.readyAt;
 }
 
 export function tryRoll(f: Fighter, now: number, t: Tuning): boolean {
@@ -90,7 +112,7 @@ export function tryRoll(f: Fighter, now: number, t: Tuning): boolean {
 
 export function takeHit(f: Fighter, hit: { damage: number; hitstunMs: number }, launch: Launch, now: number): void {
   // The server owns the position from here, so a walk's time outside the box (FR-005) ends too (PR #95 review).
-  [f.damage, f.stunUntil, f.flight, f.holdAt, f.outsideAt] = [hit.damage, now + hit.hitstunMs, launch, null, null];
+  [f.damage, f.stunUntil, f.flight, f.holdAt, f.outsideAt] = [hit.damage, Math.max(f.stunUntil, now + hit.hitstunMs), launch, null, null];
 }
 
 const toward = (from: Vec3, to: Vec3) => [to[0] - from[0], to[2] - from[2]];

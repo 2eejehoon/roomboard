@@ -8,7 +8,7 @@ import { THEMES, type Vec3 } from './themes.ts';
 import { cellOf, inArena, makeArena, sameCell, startPoint } from './brawl/arena.ts';
 import { BrawlSession, type ArenaRecord, type BrawlMessage } from './brawl/brawl-session.ts';
 import { TUNING } from './brawl/tuning.ts';
-import type { Fighter } from './brawl/fighter.ts';
+import { setCrouch, type Fighter } from './brawl/fighter.ts';
 
 const ARENA = makeArena(TUNING);
 // 004 R4: a fighter may walk off the island and fall anywhere until koY (then fell() knocks them out); speed is still checked.
@@ -201,6 +201,8 @@ export class RoomSession {
       return { send: [{ to: me.peerId, msg: { t: 'correction', p: me.pose.p, r: me.pose.r } }] };
     }
     me.pose = { p, r: round(msg.r), a: msg.a };
+    // 006 FR-003: the posture follows move.a (the hitstun case returned above).
+    if (me.fighter) setCrouch(me.fighter, msg.a === 'crouch', now);
     me.lastMoveAt = now;
     brawl.walked(me, now);
     // The entrance and exit cells teleport (004 R5): a correction to me, peer_moved to the others.
