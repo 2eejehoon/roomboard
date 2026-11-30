@@ -219,7 +219,7 @@ for key, (prefixes, pt, n, sx) in CUTS.items():
     def ok(g, c):
         if key in ('collar', 'waist'): return c[2] > Z['hip'] - 0.05 and abs(c[0]) < 0.22  # whole torso band: no stepped edge between groups
         if not any(g.startswith(pf) for pf in prefixes): return False
-        if sx and not (g.endswith(str(sx)) or (g in ('torso', 'pelvis'))): return False
+        if sx and g not in ('torso', 'pelvis') and (-1 if g.endswith('-1') else 1) != sx: return False  # 'thigh-1' also ends in '1'
         if key.startswith('zip') and not (c[1] < -0.06 and c[2] > Z['waist'] - 0.05): return False
         return True
     faces = [bm.faces[i] for i, (g, c) in enumerate(zip(groups, cs)) if ok(g, c)]
