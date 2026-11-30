@@ -7,15 +7,15 @@
 ## Summary
 
 외부 팩 캐릭터 8종을 저장소의 생성 스크립트(헤드리스 Blender Python)로 만든 오리지널 캐릭터로 바꾼다. 몸·머리 모양·윗옷 모양을
-같은 뼈대(16개)에 붙는 부위 GLB로 만들고, 색은 정점 색 대신 팔레트 번호로 칠해 모습(FR-010)을 런타임에 조합한다. 동작은 모든 모습이
+같은 뼈대(16개)에 붙는 부위 GLB로 만들고, 정점 색에 칸 번호·AO를 넣어 모습(FR-010)의 색을 런타임에 칠한다(R3). 동작은 모든 모습이
 나눠 쓰는 한 벌의 GLB로 따로 받는다. 기술 동작은 선딜·활성·후딜 키 자세를 가진 짧은 클립이고, 재생 길이는 조정표에서 읽는다(FR-014).
-스타일 방향은 시안 3종을 실제 방에 넣어 찍은 뒤 운영자가 고른다([research.md](research.md) R1). 성능 예산은 측정 스크립트가 CI에서 확인한다(아래 "성능 측정").
+몸·머리카락은 부호 거리장을 메시화한 한 덩어리다. 스타일은 대표 캐릭터 v2로 확정했다([research.md](research.md) R1, [style-guide.md](style-guide.md)). 성능 예산은 측정 스크립트가 CI에서 확인한다(아래 "성능 측정").
 
 ## Technical Context
 
-**Language/Version**: TypeScript 6.0, Node 22 (001과 같음). 생성 스크립트는 Python 3.13 + `bpy==5.2.5`(Blender 5.2 LTS, PyPI 휠)
+**Language/Version**: TypeScript 6.0, Node 22 (001과 같음). 생성 스크립트는 Python 3.13 + `bpy==5.2.5`(Blender 5.2 LTS, PyPI 휠) + `scikit-image==0.25.2`
 
-**Primary Dependencies**: 001·004 그대로(React 19, R3F·drei, three). 새 런타임 의존성 없음. 생성·가공 도구는 `bpy==5.2.5`, `@gltf-transform/cli@4.5.1`(001 `fetch-assets.sh`와 같은 고정 버전)
+**Primary Dependencies**: 001·004 그대로(React 19, R3F·drei, three). 새 런타임 의존성 없음. 생성·가공 도구는 `bpy==5.2.5`, `scikit-image==0.25.2`, `@gltf-transform/cli@4.5.1`(001 `fetch-assets.sh`와 같은 고정 버전)
 
 **Storage**: 없음. 모습 번호는 기기 키에서 계산해 `welcome`·`peer_joined`에 실어 보낸다(001 `avatarId` 자리, R4)
 
@@ -54,11 +54,11 @@ Phase 1 뒤 다시 봄: 위반 없음. 자세 메시지는 프로토콜 변경�
 
 | 항목(FR) | 상한 | 측정 방법 | 어디서 |
 |---|---|---|---|
-| 파일 크기(020) | 모습 부위 합 60KB, 동작 한 벌 250KB, 20명 합 1MB | 생성 뒤 meshopt 압축한 파일 바이트. 20명 합은 가장 큰 부위 조합 20개 + 동작 한 벌 | `scripts/characters/check.mjs`, CI |
-| 삼각형(021) | LOD0 4,000(외곽선 포함), LOD1 1,200 | glTF-Transform `inspect`의 그리는 삼각형 수를 부위 조합마다 합산 | 같은 스크립트 |
+| 파일 크기(020) | 모든 캐릭터 파일 합 1.0MB, 한 사람 0.40MB | 생성 뒤 meshopt 압축한 파일 바이트. 한 사람은 몸 + 가장 큰 부위 조합 + 동작 한 벌 | `scripts/characters/check.mjs`, CI |
+| 삼각형(021) | LOD0 10,000, LOD1 2,500 | glTF-Transform `inspect`의 그리는 삼각형 수를 부위 조합마다 합산 | 같은 스크립트 |
 | 텍스처(022) | 없음 또는 팔레트 1장 64×64·8KB | GLB의 이미지 수·크기 | 같은 스크립트 |
 | 뼈(023) | 24 | 스킨의 joints 수 | 같은 스크립트 |
-| 그리기 호출(024) | 캐릭터당 2(가까이)/1(멀리), 20명 장면 150 | 개발 빌드 테스트 훅이 `renderer.info.render.calls`·`triangles`를 돌려준다. 20명 방(브라우저 1개 + 가짜 참가자 19)에서 잰다 | `tests/e2e/characters-perf.spec.ts`, CI |
+| 그리기 호출(024) | 캐릭터당 1, 20명 장면 150 | 개발 빌드 테스트 훅이 `renderer.info.render.calls`·`triangles`를 돌려준다. 20명 방(브라우저 1개 + 가짜 참가자 19)에서 잰다 | `tests/e2e/characters-perf.spec.ts`, CI |
 | 첫 로드(025) | 001 SC-001 10초 | 기존 `perf.spec.ts`(Fast 4G, gzip 프록시, 판례 perf-4g)에 20명 방을 더한다 | CI(모바일 프로젝트) |
 | 프레임(026) 자동 | 캐릭터 갱신 프레임당 4ms | CDP `Emulation.setCPUThrottlingRate(4)` + 모바일 에뮬레이션, 20명 방에서 10초 동안 동작 갱신(믹서·뼈) 구간을 `performance.now()`로 잰 p95 | 같은 E2E |
 | 프레임(026) 실기기 | 평균 30fps, 1% 낮은 20fps | 미리보기 배포를 저사양 기준기기(또는 운영자 휴대폰)로 열고, 개발용 쿼리 `?fps=1`이 30초 프레임 시간을 화면에 띄운다(프로덕션에서도 켤 수 있는 읽기 전용 표시) | 미리보기, 사람 |
