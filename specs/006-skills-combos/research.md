@@ -72,8 +72,9 @@ plan.md의 결정 근거. 004 [research.md](../004-knockback-brawl/research.md)�
   미리 보이기(004 FR-032의 스윙 이펙트)를 띄워 지킨다. 이 0.1초는 서버 도착을 늦추므로 캔슬 위험(R9)이 휴대폰에서 더 크다.
   방어 버튼을 아래로 밀면 앉아 방어, 밀기만 하면(방어 떼고) 앉기다.
 - **2D**(FR-004·FR-029): "기술 방향" 순환 버튼(없음 → 앞 → 위 → 아래), "앉기" 켜고 끄기 버튼, 필살 버튼. 옆걸음은 004의 깊이 줄 버튼이다(판례 2026-11-24-2d-held-direction처럼 고른 상태를 들고 있음).
-- **attachment 크기**: Cloudflare 문서의 `serializeAttachment` 상한은 직렬화 크기 2,048바이트다(구현 PR에서 문서를 다시 확인한다). `room-do.ts`가 쓰는 attachment 전체
-  (`peerId`·`connectedAt`·participant 전체: 신원·자세·fighter)를 structured clone 크기(`node:v8` `serialize`)로 재는 단위 테스트를 둔다(tasks T008).
+- **attachment 크기**: Cloudflare 문서의 `serializeAttachment` 상한은 직렬화 크기 16,384바이트다("Maximum serialized size is 16,384 bytes",
+  https://developers.cloudflare.com/durable-objects/best-practices/websockets/, 2026-11-30 확인. plan 때 적은 2,048바이트는 잘못이었다). 값은 structured clone으로 저장된다.
+  `room-do.ts`가 쓰는 attachment 전체(`peerId`·`connectedAt`·participant 전체: 신원·자세·fighter)를 `node:v8` `serialize`로 재는 단위 테스트를 둔다(tasks T008, 가장 큰 경우 863바이트).
 - **Alternatives**: v2 유지하고 필드만 더함: 옛 화면이 `g`를 모르고 다른 궤적을 그린다. 기각. 서버가 방향을 `move.d`로 정함: `d`는 100ms마다라 누른 순간의 방향이 아니다. 기각.
 
 ## R4. 직선·넓은 공격과 상·중·하단
@@ -99,7 +100,8 @@ plan.md의 결정 근거. 004 [research.md](../004-knockback-brawl/research.md)�
 - 필살 돌진: 서버가 보는 방향으로 `dash.cells` 칸의 길을 따라 블록 앞에서 멈추고, 길 위(폭 `lineHalfWidth`)의 첫 사람을 친다. 때린 사람의 새 위치(그 사람 앞 또는 길 끝)를
   `swing.to`로 보내 화면이 그 자리로 옮긴다(걷는 중이면 서버가 위치를 정하는 `correction`과 같다). 공중이면 돌진 끝에서 `dash` 궤적(속도 0, `t` = 지금 + `dash.ms`)으로 다시 떨어진다.
   shortcut: 돌진하는 0.2초 동안 다른 사람의 타격 판정은 돌진 시작 위치로 한다. 문제가 되면 돌진 중 위치를 시간으로 보간한다.
-- "공중"은 `flight`가 있거나 서버 격자로 발 아래 블록이 없을 때다(화면이 보낸 `a: 'jump'`를 믿지 않는다).
+- "공중"은 서버 격자로 지금 위치(궤적 중이면 궤적 위의 위치)의 발 아래 블록이 없을 때다(화면이 보낸 `a: 'jump'`를 믿지 않는다).
+  0°로 맞아 윗면을 미끄러지는 사람은 궤적이 있어도 땅이다(공중으로 치면 잽 연속기를 맞는 사람이 공중 중력 보정을 받는다).
 
 ## R7. 연속기가 닿는 거리 안에 남기 (spec Assumptions)
 

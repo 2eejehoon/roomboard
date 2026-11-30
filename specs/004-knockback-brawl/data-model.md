@@ -73,8 +73,8 @@ Cell = [x, y, z]             // 정수 칸 좌표
 | stamina | 0~max, `staminaAt` 시각부터 초당 회복을 계산(저장은 값과 시각만) |
 | stunUntil | 경직 끝 시각. 이 전에는 기술·방어·구르기·공중 동작 거부(방어 누름은 낙법 판정용으로 기록) |
 | invulnUntil | 구르기 무적 끝 시각 |
-| cooldownUntil | 기술별(`jab`·`smash`·`throw`) 다시 쓸 수 있는 시각 = 타격 시각 + 때린 사람의 타격 정지(맞은 사람들 중 최댓값, 헛스윙이면 0) + 다시 쓰기 시간(FR-012). 쓴 기술의 시각을 `swing.readyAt`으로 보낸다(PR #84 리뷰: 다른 기술은 막지 않음) |
-| jabStep, jabAt | 잽 연타 단계(1~3)와 마지막 잽 시각 |
+| readyAt | 다음 기술(어느 계열이든)을 쓸 수 있는 시각 = 타격 시각 + 때린 사람의 타격 정지(맞은 사람들 중 최댓값, 헛스윙이면 0) + 다시 쓰기 시간(FR-012). `swing.readyAt`으로 보낸다. 기술마다 따로 두던 것(PR #84 리뷰)을 006이 하나로 넓혔다(006 [data-model](../006-skills-combos/data-model.md) `readyAt`) |
+| chain | 잽 연타 단계(1~3)와 그 타의 타격 시각. 다음 단계는 006 FR-005대로 타격 시각 + 다시 쓰기 시간부터 연타 입력 간격 안 |
 | holdAt | 강펀치 모으기 시작 시각(`hold` 수신), 없으면 null |
 | guarding, guardPressedAt | 방어 누르는 중인지, 마지막 누른 시각(낙법) |
 | inputDir | 마지막 `move.d`(방향 틀기·던지기 방향) |
@@ -87,6 +87,7 @@ Cell = [x, y, z]             // 정수 칸 좌표
   →(벽)→ 튕김·뚫림이면 새 `flight`, 낙법이면 `서 있음`(경직 끝) / →(koY 아래)→ `넉아웃` →(respawnMs)→ `서 있음` 또는 `탈락`.
 - 경기장 밖(평화 구역)에 있으면 fighter는 공격·피격 대상이 아니다(FR-013).
 - 맞는 사람: 닿는 거리 + `reachSlack` 안이고 때린 사람이 보는 방향의 앞쪽 반(보는 방향 `[sin r, 0, cos r]`과의 내적 ≥ 0)에 있는 사람. 잽·강펀치는 모두, 던지기는 가장 가까운 한 명.
+  006은 여기에 직선(보는 방향 직선에서 `area.lineHalfWidth` 안)·넓은·사방 범위와 상·중·하단 자세를 더한다(006 research R4, `posture.ts`).
   정면 방어는 맞는 사람이 보는 방향에서 때린 사람 쪽까지의 각도가 `guard.arcDeg`의 절반 이하일 때다.
 
 ## 넉백 Launch (`src/core/brawl/flight.ts`)
