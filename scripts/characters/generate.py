@@ -527,7 +527,8 @@ hurt = P(spine=(-18, 0, 6), chest=(-12, 0, 0), head=(-25, 0, 10), thigh_L=(-10, 
 clip('Hurt', [(1, hurt, -0.02), (5, hurt, -0.03), (12, stance, -0.04)])
 test = P(chest=(0, 0, 25), upperarm_L=(-90, 0, 0), forearm_L=(-90, 0, 0), upperarm_R=(0, 70, 0), forearm_R=(-90, 0, 0),
          thigh_L=(-90, 0, 0), shin_L=(90, 0, 0), thigh_R=(20, 0, 0), shin_R=(80, 0, 0))
-clip('TestPose', [(1, test, 0), (2, test, 0)])
+if os.environ.get('TEST_POSE'):  # rig check only (elbows and knees at 90 deg); never in a shipped file
+    clip('TestPose', [(1, test, 0), (2, test, 0)])
 
 scene.frame_start, scene.frame_end = 1, 80
 tris = sum(len(p.vertices) - 2 for p in body.data.polygons)
