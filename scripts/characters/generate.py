@@ -119,26 +119,6 @@ def field_body(p, keep=False):
     return d, prims, (np.stack(dist, 1) if keep else None)
 
 # hair: a cap over the skull, cut above the brow line, with swept spikes and a fringe
-def hair_prims():
-    H = Z['head']; P = []
-    P.append(None)  # the cap is built in field_hair
-    spikes = [  # root, tip, root radius
-        ((0.0, 0.0, H + 0.17), (0.0, 0.16, H + 0.24), 0.07), ((0.09, 0.02, H + 0.15), (0.16, 0.15, H + 0.18), 0.06),
-        ((-0.09, 0.02, H + 0.15), (-0.16, 0.15, H + 0.18), 0.06), ((0.05, 0.09, H + 0.1), (0.08, 0.23, H + 0.06), 0.06),
-        ((-0.05, 0.09, H + 0.1), (-0.08, 0.23, H + 0.06), 0.06), ((0.13, 0.06, H + 0.04), (0.21, 0.13, H - 0.04), 0.05),
-        ((-0.13, 0.06, H + 0.04), (-0.21, 0.13, H - 0.04), 0.05), ((0.0, 0.11, H + 0.0), (0.0, 0.2, H - 0.11), 0.06),
-        ((0.06, -0.06, H + 0.16), (0.1, -0.02, H + 0.27), 0.05),  # a cowlick up front
-        # fringe locks over the forehead
-        ((-0.07, -0.1, H + 0.12), (-0.11, -0.19, H + 0.03), 0.042), ((0.0, -0.11, H + 0.13), (0.02, -0.2, H + 0.04), 0.04),
-        ((0.08, -0.1, H + 0.12), (0.13, -0.18, H + 0.04), 0.04),
-        # sideburns
-        ((0.15, -0.06, H + 0.02), (0.155, -0.075, H - 0.07), 0.025), ((-0.15, -0.06, H + 0.02), (-0.155, -0.075, H - 0.07), 0.025),
-    ]
-    for a, b, r in spikes:
-        a, b = np.array(a), np.array(b); b = a + (b - a) * 1.25
-        P.append(lambda p, a=a, b=b, r=r: sd_round_cone(p, a, b, r * 1.2, 0.005))
-    return P
-
 HAIR_C = np.array([0, 0.025, Z['head'] + 0.04])
 RCAP = np.array([0.176, 0.174, 0.182])
 def on_scalp(theta, phi, lift=0.0):
@@ -341,8 +321,8 @@ for s in (1, -1):
     bpy.ops.object.transform_apply(location=False, rotation=True, scale=False)
     bm = bmesh.new(); bm.from_mesh(lash.data)
     bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.co.z < 0.25], context='VERTS')
-    for v in bm.verts:  # thicker toward the outer corner, flattened against the face
-        out = max(0.0, v.co.x * s); v.co.y *= 0.25; v.co += Vector((0, 0, 0.0)) * out
+    for v in bm.verts:  # flattened against the face
+        v.co.y *= 0.25
     bm.to_mesh(lash.data); bm.free()
     lash.scale = (0.04, 1, 0.05); bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
     paint(lash, 'lash'); parts.append(lash); eye.append(lash)
