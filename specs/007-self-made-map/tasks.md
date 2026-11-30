@@ -24,8 +24,8 @@
 
 ## Phase 1: 예산 PR 검사 + 보이는 곳만, 그림자는 있는 곳에 (US3, US1 시나리오 5) — 첫 구현 PR
 
-- [X] T001 [US3] `tests/bench/perf-scene/probe.ts`: `perf-scene.spec.ts`의 `probe`·`sample`을 옮기고 프레임의 `bufferData`·`bufferSubData` 바이트(`uploadBytes`, 창 안 가장 큰 프레임)를 더한다.
-  bench는 이 파일을 import한다.
+- [X] T001 [US3] `tests/bench/perf-scene/probe.ts`: `perf-scene.spec.ts`의 `probe`·`sample`을 옮긴다. bench는 이 파일을 import한다.
+  버퍼 업로드 바이트는 그것을 쓰는 T011에서 더한다.
   - 처음 계획한 그림자 패스 인스턴스 드로우 수는 뺐다: 그림자 카메라 밖의 인스턴스 메시도 그려져서(main에서 경기장 1) 블록 그림자가 실제로 지는지 증명하지 못한다.
     그림자 범위는 T004의 단위 테스트가 본다.
 - [X] T002 [P] [US3] `tests/scripts/scene-budget-table.test.ts` 먼저: `budget.ts`의 항목마다 `row`가 spec "성능 예산" 표의 행이고 숫자가 그 행에 있다(60k·2,000 표기 허용).
@@ -54,7 +54,7 @@
 
 - [ ] T010 [P] [US1] 단위 테스트 먼저(`tests/client/map-blocks.test.ts`): `blockDelta(prev, next)`가 바뀐 칸만(놓기·부수기·내구 감소) 돌려줌, `stageOf(hp, max, stages)` 경계(돌 4·3·2·1 → 0~3, 흙 1 → 0),
   종류마다 지오메트리 삼각형 ≤ 30, 아틀라스 칸이 겹치지 않고 전체 ≤ 512², `LOOKS.blocks`의 모든 종류가 `BlockKind`와 같다. 실패 확인.
-- [ ] T011 [US1] `scene-budget.spec`에 줄 추가 먼저: 개발 훅 `fillBlocks(2000)`(가게 상태만 바꿈, 서버 없음) 뒤 블록 삼각형 ≤ 60k·드로우 ≤ 종류 수, 기본 경기장 블록 ≤ 30k,
+- [ ] T011 [US1] `probe`에 프레임의 `bufferData`·`bufferSubData` 바이트(R3)를 더하고, `scene-budget.spec`에 줄 추가 먼저: 개발 훅 `fillBlocks(2000)`(가게 상태만 바꿈, 서버 없음) 뒤 블록 삼각형 ≤ 60k·드로우 ≤ 종류 수, 기본 경기장 블록 ≤ 30k,
   `setBlock` 한 칸 변경 프레임의 업로드 바이트 ≤ 상한(인스턴스 몇 개 분량). main(`key={blocks.length}`)에서 실패 확인(전체 버퍼 재생성).
 - [ ] T012 [US1] `Arena.tsx`: 종류별 고정 용량 `InstancedMesh`, 칸 → 번호 지도, 바뀐 칸만 `setMatrixAt` + `addUpdateRange`, 충돌체는 칸 키로 바뀐 칸만(R3). T011 통과 확인.
 - [ ] T013 [US1] `room3d/map/blocks.ts`·`atlas.ts`: 흙(둥근 윗면, 알갱이)·돌(모따기, 줄눈·결) 지오메트리, 시드 고정 절차적 아틀라스, `stage` 인스턴스 속성으로 금 간 단계(R3).
