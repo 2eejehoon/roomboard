@@ -1,3 +1,4 @@
+import { THEME_IDS } from '../../src/core/themes.ts';
 import { expect, test as base, type Browser, type BrowserContext, type BrowserContextOptions, type Page } from '@playwright/test';
 
 // Shared by the room specs. seedroom01 comes from npm run seed:dev.
@@ -111,4 +112,13 @@ export async function brightness(page: Page, box: [number, number, number, numbe
     },
     { png, box, rgb },
   );
+}
+
+// One room per theme for the whole run (visual.spec, scene-budget.spec): the seed room for the first theme; a later spec or the
+// second project finds the first one's, so the shared create limit is spent once.
+export async function themeRoom(page: Page, themeId: string): Promise<string> {
+  if (themeId === THEME_IDS[0]) return 'seedroom01';
+  const title = `시각 ${themeId}`;
+  const { items } = (await (await page.request.get('/api/rooms')).json()) as { items: { id: string; title: string }[] };
+  return items.find((r) => r.title === title)?.id ?? createRoom(page, title, 'owner-pass', themeId);
 }

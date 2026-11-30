@@ -6,8 +6,8 @@ import { CuboidCollider, Physics, RigidBody } from '@react-three/rapier';
 import { Ecctrl, type EcctrlHandle } from 'ecctrl';
 import { useButtonStore, useJoystickStore } from 'ecctrl/input';
 import { TimeControl } from 'ecctrl/time';
-import { memo, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { Euler, Vector3, type Mesh } from 'three';
+import { memo, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { Euler, Object3D, type DirectionalLight, type Mesh } from 'three';
 import type { BrawlMessage } from '../../../core/brawl/brawl-session.ts';
 import { inArena } from '../../../core/brawl/arena.ts';
 import type { Pose } from '../../../core/room-session.ts';
@@ -20,6 +20,7 @@ import { flightPosition, serverNow, shakeOffset, stopped } from '../../brawl/sto
 import { readShake } from '../../device.ts';
 import { TUNING } from '../../../core/brawl/tuning.ts';
 import { Arena, ARENA, Entrance } from './Arena.tsx';
+import { drawn, fitShadow, SHADOW, shadowArea } from './lights.ts';
 import { feetY, nextSend, onStorePose } from '../send-rule.ts';
 import { Avatar, DamageLabel, RemoteAvatar, shadowed, Trail } from './RemoteAvatar.tsx';
 import { TouchControls } from './TouchControls.tsx';
@@ -86,28 +87,34 @@ export default memo(function Scene({ store, move, brawl }: { store: RoomStore; m
   const fighters = useSyncExternalStore(store.subscribe, () => store.getState().brawl.fighters);
   const diff = useSyncExternalStore(store.subscribe, () => store.getState().brawl.blocks);
   const armed = useSyncExternalStore(store.subscribe, () => !!store.getState().you && inArena(ARENA, store.getState().you!.p));
+  const matchRunning = useSyncExternalStore(store.subscribe, () => !!store.getState().brawl.match);
   const [build, setBuild] = useState<BuildChoice>({ kind: 'dirt', h: 0 });
   if (!room || !avatarId) return null;
   const { themeId, objects } = room.roomData;
   const { look, bounds } = THEMES[themeId];
+  const show = drawn(armed, matchRunning);
   return (
     <>
       <HoldPage sky={look.sky} />
       <Canvas style={{ position: 'fixed', inset: 0, zIndex: -1, touchAction: 'none' }} camera={{ fov: 60 }} dpr={[1, 1.5]} shadows>
         <Suspense fallback={null}>
-          <Lights look={look} bounds={bounds} />
+          <Lights look={look} area={shadowArea(bounds, armed ? ARENA : null)} />
           <color attach="background" args={[look.sky]} />
           {look.kind === 'outdoor' && <fog attach="fog" args={[look.sky, look.fog.near, look.fog.far]} />}
           {/* Ecctrl pushes its float spring once per rendered frame, so physics steps once per frame too, at most 1/30 s:
               several fixed steps per frame bounce, and one long step blows the spring up. A slow device runs in slow motion. */}
           <Physics paused>
             <TimeControl maxDelta={1 / 30} />
-            <Floor bounds={bounds} look={look} />
-            <Entrance cell={THEMES[themeId].arenaEntrance} />
-            <Arena diff={diff} />
-            {objects.map((o) => (
-              <Furniture key={o.id} object={o} />
-            ))}
+            <group visible={show.room}>
+              <Floor bounds={bounds} look={look} />
+              <Entrance cell={THEMES[themeId].arenaEntrance} />
+              {objects.map((o) => (
+                <Furniture key={o.id} object={o} />
+              ))}
+            </group>
+            <group visible={show.arena}>
+              <Arena diff={diff} />
+            </group>
             <KeyboardControls map={KEYS}>
               <Me store={store} move={move} brawl={brawl} avatarId={avatarId} build={build} setBuild={setBuild} />
             </KeyboardControls>
@@ -156,30 +163,35 @@ function Progress() {
   ) : null;
 }
 
-// 003 research R1·R2: the theme's sun (the only shadow caster, its shadow camera fitted to the bounds) and sky/ground light. No
-// reflection environment: the matte low-poly models barely show one, and drei's light-panel Environment cost mobile T045 its idle.
-function Lights({ look, bounds: { min, max } }: { look: Look; bounds: Bounds }) {
-  const centre = new Vector3((min[0] + max[0]) / 2, 0, (min[2] + max[2]) / 2);
-  const reach = Math.hypot(max[0] - min[0], max[2] - min[2]) / 2 + 2;
-  const sun = centre.clone().addScaledVector(new Vector3(...look.sun.direction).normalize(), -reach * 2);
-  const mapSize = matchMedia('(pointer: coarse)').matches ? 1024 : 2048;
+// 003 research R1·R2: the theme's sun (the only shadow caster) and sky/ground light. No reflection environment: the matte
+// low-poly models barely show one, and drei's light-panel Environment cost mobile T045 its idle. 007 R4: the shadow covers where I am.
+function Lights({ look, area }: { look: Look; area: Bounds }) {
+  const { target, position, half, far } = fitShadow(area, look.sun.direction);
+  // The shadow camera aims at target.matrixWorld, which only updates for an object in the scene.
+  const [aim] = useState(() => new Object3D());
+  // R3F sets the shadow camera's sides but does not rebuild its projection from them.
+  const sun = useRef<DirectionalLight>(null);
+  useLayoutEffect(() => sun.current?.shadow.camera.updateProjectionMatrix(), [half, far]);
+  const mapSize = matchMedia('(pointer: coarse)').matches ? SHADOW.mapSize.touch : SHADOW.mapSize.pointer;
   return (
     <>
       <hemisphereLight args={[look.ambient.sky, look.ambient.ground, look.ambient.intensity]} />
+      <primitive object={aim} position={target} />
       <directionalLight
-        position={sun}
+        ref={sun}
+        position={position}
         color={look.sun.color}
         intensity={look.sun.intensity}
         castShadow
         shadow-mapSize={[mapSize, mapSize]}
-        shadow-bias={-0.0005}
-        shadow-normalBias={0.03}
-        shadow-camera-left={-reach}
-        shadow-camera-right={reach}
-        shadow-camera-top={reach}
-        shadow-camera-bottom={-reach}
-        shadow-camera-far={reach * 5}
-        target-position={centre}
+        shadow-bias={SHADOW.bias}
+        shadow-normalBias={SHADOW.normalBias}
+        shadow-camera-left={-half}
+        shadow-camera-right={half}
+        shadow-camera-top={half}
+        shadow-camera-bottom={-half}
+        shadow-camera-far={far}
+        target={aim}
       />
     </>
   );
