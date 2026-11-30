@@ -1,6 +1,7 @@
 // T023: skill input (R2, FR-012, FR-032): a jab pressed during the cooldown is held and sent once readyAt has passed.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createBrawlInput, flashTimer } from '../../src/client/brawl/input.ts';
+import { createBrawlInput, cycle, flashTimer, pushOf, SKILL_DIRS, SKILL_KEYS, skillDir, touchPush } from '../../src/client/brawl/input.ts';
+import type { Dir } from '../../src/core/brawl/moves.ts';
 
 let server = 0;
 let readyAt = 0;
@@ -21,8 +22,8 @@ describe('brawl input', () => {
     i.press('jab');
     i.press('throw');
     expect(sent).toEqual([
-      { t: 'skill', k: 'jab', nonce: 's1' },
-      { t: 'skill', k: 'throw', nonce: 's2' },
+      { t: 'skill', k: 'jab', d: 'none', nonce: 's1' },
+      { t: 'skill', k: 'throw', d: 'none', nonce: 's2' },
     ]);
     expect(shown).toEqual(['jab', 'throw']);
   });
@@ -38,7 +39,7 @@ describe('brawl input', () => {
     expect(sent).toEqual([]);
     server = 1300;
     vi.advanceTimersByTime(1);
-    expect(sent).toEqual([{ t: 'skill', k: 'jab', nonce: 's1' }]);
+    expect(sent).toEqual([{ t: 'skill', k: 'jab', d: 'none', nonce: 's1' }]);
     expect(shown).toEqual(['jab']);
   });
 
@@ -46,15 +47,15 @@ describe('brawl input', () => {
     const i = input();
     i.press('jab');
     i.press('jab');
-    expect(sent).toEqual([{ t: 'skill', k: 'jab', nonce: 's1' }]);
+    expect(sent).toEqual([{ t: 'skill', k: 'jab', d: 'none', nonce: 's1' }]);
     server = 1349;
     vi.advanceTimersByTime(349);
     expect(sent).toHaveLength(1);
     server = 1350;
     vi.advanceTimersByTime(1);
     expect(sent).toEqual([
-      { t: 'skill', k: 'jab', nonce: 's1' },
-      { t: 'skill', k: 'jab', nonce: 's2' },
+      { t: 'skill', k: 'jab', d: 'none', nonce: 's1' },
+      { t: 'skill', k: 'jab', d: 'none', nonce: 's2' },
     ]);
   });
 
@@ -67,7 +68,7 @@ describe('brawl input', () => {
     i.roll([0, 1]);
     expect(sent).toEqual([
       { t: 'hold', k: 'smash' },
-      { t: 'skill', k: 'smash', nonce: 's1' },
+      { t: 'skill', k: 'smash', d: 'none', nonce: 's1' },
       { t: 'guard', on: true },
       { t: 'guard', on: false },
       { t: 'roll', d: [0, 1] },
@@ -82,6 +83,115 @@ describe('brawl input', () => {
     server = 2000;
     vi.advanceTimersByTime(1000);
     expect(sent).toEqual([]);
+  });
+});
+
+
+// 006 T015 (FR-001·003·004, R3): direction + four buttons on every screen. The server turns {k, d} into a move (moveOf).
+describe('direction + four buttons (006 US1)', () => {
+  it('PC keys: J K L O are the four buttons, Q and C the held up and down (R3)', () => {
+    expect(SKILL_KEYS).toEqual({ jab: 'KeyJ', smash: 'KeyK', throw: 'KeyL', special: 'KeyO', up: 'KeyQ', down: 'KeyC' });
+  });
+
+  it('sends the direction held at the press with each button', () => {
+    const i = input();
+    i.press('jab', 'down');
+    i.press('throw', 'fwd');
+    i.press('special', 'up');
+    expect(sent).toEqual([
+      { t: 'skill', k: 'jab', d: 'down', nonce: 's1' },
+      { t: 'skill', k: 'throw', d: 'fwd', nonce: 's2' },
+      { t: 'skill', k: 'special', d: 'up', nonce: 's3' },
+    ]);
+    expect(shown).toEqual(['jab', 'throw', 'special']);
+  });
+
+  it('up or down + smash goes at once without hold, and its release sends nothing more (R3)', () => {
+    const i = input();
+    i.press('smash', 'up');
+    i.release('smash');
+    i.press('smash', 'down');
+    i.release('smash');
+    expect(sent).toEqual([
+      { t: 'skill', k: 'smash', d: 'up', nonce: 's1' },
+      { t: 'skill', k: 'smash', d: 'down', nonce: 's2' },
+    ]);
+  });
+
+  it('a jab held through the cooldown keeps the direction of its press', () => {
+    const i = input();
+    readyAt = 1300;
+    i.press('jab', 'down');
+    server = 1300;
+    vi.advanceTimersByTime(300);
+    expect(sent).toEqual([{ t: 'skill', k: 'jab', d: 'down', nonce: 's1' }]);
+  });
+
+  it('any skill holds back the next jab for at least the jab cooldown (one readyAt, 006 data-model)', () => {
+    const i = input();
+    i.press('throw');
+    i.press('jab');
+    expect(sent).toHaveLength(1);
+    server = 1350;
+    vi.advanceTimersByTime(350);
+    expect(sent).toHaveLength(2);
+  });
+
+  it('3D: up and down come first, then forward / back by the dot of the move input and the facing (≥ 0.5 / ≤ −0.5)', () => {
+    const facing: [number, number] = [0, 1];
+    const at = (move: [number, number] | null, up = false, down = false) => skillDir({ up, down, move, facing });
+    expect(at(null)).toBe('none');
+    expect(at([0, 1], true)).toBe('up');
+    expect(at([0, 1], false, true)).toBe('down');
+    expect(at(null, true, true)).toBe('up');
+    expect(at([0, 3])).toBe('fwd');
+    expect(at([Math.sqrt(3), 1])).toBe('fwd'); // 60°: dot 0.5
+    expect(at([1, 0.99 / Math.sqrt(3)])).toBe('none'); // just over 60°
+    expect(at([1, 0])).toBe('none');
+    expect(at([-Math.sqrt(3), -1])).toBe('back');
+    expect(at([0, -0.2])).toBe('back');
+  });
+
+  it('touch: past half the button size up or down, else none (FR-004)', () => {
+    expect(pushOf(-29, 56)).toBe('up');
+    expect(pushOf(29, 56)).toBe('down');
+    expect(pushOf(28, 56)).toBe('none');
+    expect(pushOf(-28, 56)).toBe('none');
+  });
+
+  it('touch: a push past the line within 0.1 s decides at once; none at the frame after 0.1 s or at an earlier release', () => {
+    const got: Dir[] = [];
+    const a = touchPush(56, (d) => got.push(d));
+    a.move(-10);
+    vi.advanceTimersByTime(50);
+    a.move(-30);
+    expect(got).toEqual(['up']);
+    a.move(30);
+    a.end();
+    vi.advanceTimersByTime(100);
+    expect(got).toEqual(['up']);
+
+    // The browser hands pointermove over with the next frame: a push that comes with the frame after 0.1 s still counts.
+    const b = touchPush(56, (d) => got.push(d));
+    vi.advanceTimersByTime(100);
+    expect(got).toEqual(['up']);
+    b.move(40);
+    expect(got).toEqual(['up', 'down']);
+
+    const c = touchPush(56, (d) => got.push(d));
+    vi.advanceTimersByTime(100 + 20);
+    c.move(40); // too late: the press already went as none
+    expect(got).toEqual(['up', 'down', 'none']);
+
+    const e = touchPush(56, (d) => got.push(d));
+    e.end();
+    vi.advanceTimersByTime(200);
+    expect(got).toEqual(['up', 'down', 'none', 'none']);
+  });
+
+  it('2D: the skill direction cycles none → fwd → up → down → none (FR-004)', () => {
+    expect(SKILL_DIRS).toEqual(['none', 'fwd', 'up', 'down']);
+    expect(cycle(SKILL_DIRS, 'down')).toBe('none');
   });
 });
 

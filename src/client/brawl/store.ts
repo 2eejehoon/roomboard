@@ -16,7 +16,7 @@ export type BrawlState = {
   offset: number | null;
   fighters: Record<string, FighterView>;
   blocks: Extract<ServerMessage, { t: 'welcome' }>['arena']['blocks'];
-  // When my next jab is accepted, in server time (swing.readyAt of my jabs; cooldowns are per skill, only a jab is held).
+  // When my next move is accepted, in server time (swing.readyAt of my swings: one readyAt for every move, 006 data-model).
   readyAt: number;
   // The last few hits and knock-outs, for the 2D live log (FR-033).
   log: LogEntry[];
@@ -108,7 +108,7 @@ export function applyBrawl(s: BrawlState, msg: ServerMessage, received: number, 
         fighters = { ...fighters, [h.peerId]: { ...(fighters[h.peerId] ?? blank), damage: h.damage, stopUntil: h.launch.t, ...launched(h.peerId, h.launch) } };
       const log = logged(next, ...msg.hits.map((h) => ({ kind: 'hit' as const, peerId: h.peerId, by: msg.peerId, damage: h.damage })));
       const shakeAt = msg.hits.some((h) => h.launch.s >= LOOKS.shake.strengthFrom) ? received : s.shakeAt;
-      return { ...next, fighters, log, shakeAt, readyAt: msg.peerId === me && msg.k === 'jab' ? msg.readyAt : s.readyAt };
+      return { ...next, fighters, log, shakeAt, readyAt: msg.peerId === me ? msg.readyAt : s.readyAt };
     }
     case 'launch':
       return { ...next, fighters: set(msg.peerId, { ...launched(msg.peerId, msg.launch), ...(msg.wall && { damage: msg.wall.damage }) }) };

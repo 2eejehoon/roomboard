@@ -10,7 +10,7 @@ import { MAX_SPEED } from '../../../core/movement.ts';
 import { TUNING } from '../../../core/brawl/tuning.ts';
 import type { Pose } from '../../../core/room-session.ts';
 import type { Vec3 } from '../../../core/themes.ts';
-import { BLOCK_KINDS, createBrawlInput, cycle, HEIGHTS, type BrawlInput } from '../../brawl/input.ts';
+import { BLOCK_KINDS, createBrawlInput, cycle, HEIGHTS, SKILL_DIRS, type BrawlInput } from '../../brawl/input.ts';
 import { LOOKS } from '../../brawl/looks.ts';
 import { flightOf, serverNow, type BrawlState, type LogEntry } from '../../brawl/store.ts';
 import { t } from '../../i18n/t.ts';
@@ -38,6 +38,10 @@ export function ArenaSide({ state, move, brawl }: { state: RoomState; move: Move
   const [kind, setKind] = useState<(typeof BLOCK_KINDS)[number]>('dirt');
   const [h, setH] = useState<(typeof HEIGHTS)[number]>(0);
   const [steer, setSteer] = useState<(typeof STEERS)[number]>(null);
+  // 006 FR-004: the skill direction sent with every skill button, held like the steer.
+  const [dir, setDir] = useState<(typeof SKILL_DIRS)[number]>('none');
+  // 006 FR-003: crouching is my pose; every move while crouched keeps it, a step stands me up (no walking crouched).
+  const crouching = you.a === 'crouch';
   const held = (s: typeof steer): [number, number] | undefined => (s ? [...STEER_D[s]] : undefined);
   // A respawn (or an arena reset) makes a new fighter on the server with no held direction: send mine again (PR #101 review).
   const respawned = state.brawl.log.filter((e) => e.kind === 'respawn' && e.peerId === you.peerId).at(-1)?.id;
@@ -68,7 +72,7 @@ export function ArenaSide({ state, move, brawl }: { state: RoomState; move: Move
   const sx = (x: number) => clamp((x - ARENA.origin[0]) / ARENA.cellSize, W);
   const sy = (y: number) => clamp(H - (y - ARENA.origin[1]) / ARENA.cellSize, H);
   const facing = you.r;
-  const dir: [number, number] = [Math.round(Math.sin(facing)), Math.round(Math.cos(facing))];
+  const rollDir: [number, number] = [Math.round(Math.sin(facing)), Math.round(Math.cos(facing))];
 
   return (
     <Stack as="section" gap={2} aria-label={t('brawl.controls')}>
@@ -119,23 +123,27 @@ export function ArenaSide({ state, move, brawl }: { state: RoomState; move: Move
         />
       </Stack>
       <Stack direction="horizontal" gap={2} wrap="wrap">
-        <Button label={t('brawl.jab')} onClick={() => input.current?.press('jab')} />
+        <Button label={t('brawl.skillDir', { dir: t(`brawl.skillDir.${dir}`) })} variant="secondary" onClick={() => setDir(cycle(SKILL_DIRS, dir))} />
+        <Button label={t('brawl.jab')} onClick={() => input.current?.press('jab', dir)} />
         {/* Charged between press and release; a keyboard click sends both at once. */}
         <Button
           label={t('brawl.smash')}
           onPointerDown={(e) => {
             capture(e);
-            input.current?.press('smash');
+            input.current?.press('smash', dir);
           }}
           onLostPointerCapture={() => input.current?.release('smash')}
           onClick={(e) => {
             if (e.detail === 0) {
-              input.current?.press('smash');
+              input.current?.press('smash', dir);
               input.current?.release('smash');
             }
           }}
         />
-        <Button label={t('brawl.throw')} onClick={() => input.current?.press('throw')} />
+        <Button label={t('brawl.throw')} onClick={() => input.current?.press('throw', dir)} />
+        {/* 006: the server ignores special until 006 Phase 7·8 (tasks T029·T032). */}
+        <Button label={t('brawl.special')} onClick={() => input.current?.press('special', dir)} />
+        <Button label={t(crouching ? 'brawl.stand' : 'brawl.crouch')} variant="secondary" onClick={() => move(you.p, you.r, crouching ? 'idle' : 'crouch', held(steer))} />
         {/* Held: pointer or a held key. */}
         <Button
           label={t('brawl.guard')}
@@ -149,7 +157,7 @@ export function ArenaSide({ state, move, brawl }: { state: RoomState; move: Move
           // A key let go after focus moved on never reaches this button (PR #88 review).
           onBlur={() => input.current?.guard(false)}
         />
-        <Button label={t('brawl.roll')} onClick={() => input.current?.roll(dir)} />
+        <Button label={t('brawl.roll')} onClick={() => input.current?.roll(rollDir)} />
         {/* US5 (FR-029): the server takes them only while I fly, once each until I land. */}
         <Button label={t('brawl.airJump')} onClick={() => brawl({ t: 'air', k: 'jump' })} />
         <Button label={t('brawl.recover')} onClick={() => brawl({ t: 'air', k: 'recover' })} />

@@ -28,7 +28,8 @@ spec의 이름 ↔ 코드 키. 값은 spec과 research R8의 초기값이다. 00
 | 게이지 칸·최대·점수(FR-017) | `gauge.bar`, `gauge.max`, `gauge.perDealt`, `gauge.perTaken` | 100, 300, 2, 3 |
 | 가드 캔슬 시간·밀쳐내기(FR-020) | `guardCancel.extraMs`, `guardCancel.cost`, `guardCancel.strength`, `guardCancel.angleDeg` | 250, 100, 8, 10 |
 | 버스트(FR-021) | `burst.stamina`, `burst.radius`, `burst.strength`, `burst.angleDeg`, `burst.invulnMs`, `burst.minHits` | 50, 1.5, 6, 30, 200, 2 |
-| 휴대폰 밀기 기준(FR-004) | `touch.pushFraction` | 0.5 |
+| 휴대폰 밀기 기준·방향 들고 있기(FR-004, R3·R8) | `touch.pushFraction`, `touch.holdMs` | 0.5, 100 ms |
+| 3D 앞·뒤 판정 내적(spec Assumptions, R3) | `skillDir.dot` | 0.5(≥ 0.5 앞, ≤ −0.5 뒤) |
 
 ### 기술 표 (`skills`)
 

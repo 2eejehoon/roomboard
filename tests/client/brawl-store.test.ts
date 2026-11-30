@@ -68,10 +68,10 @@ describe('brawl store (R3)', () => {
     expect(s.getState().brawl.readyAt).toBe(20_385);
   });
 
-  it('readyAt follows only my jabs: cooldowns are per skill, and only a jab is held (FR-012)', () => {
+  it('readyAt follows all my swings: one readyAt for every move (006 data-model), not only jabs', () => {
     const s = store();
     s.apply({ ...swing(20_000), k: 'smash', readyAt: 21_000 } as ServerMessage, 20_050);
-    expect(s.getState().brawl.readyAt).toBe(0);
+    expect(s.getState().brawl.readyAt).toBe(21_000);
     s.apply(swing(22_000), 22_050);
     expect(s.getState().brawl.readyAt).toBe(22_385);
   });

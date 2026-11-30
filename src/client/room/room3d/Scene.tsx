@@ -6,15 +6,16 @@ import { CuboidCollider, Physics, RigidBody } from '@react-three/rapier';
 import { Ecctrl, type EcctrlHandle } from 'ecctrl';
 import { useButtonStore, useJoystickStore } from 'ecctrl/input';
 import { TimeControl } from 'ecctrl/time';
-import { memo, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { memo, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
 import { Euler, Object3D, type DirectionalLight, type Mesh } from 'three';
 import type { BrawlMessage } from '../../../core/brawl/brawl-session.ts';
+import { facingDir } from '../../../core/brawl/knockback.ts';
 import { inArena } from '../../../core/brawl/arena.ts';
 import type { Pose } from '../../../core/room-session.ts';
 import { THEMES, type Bounds, type Look, type RoomObject, type Vec3 } from '../../../core/themes.ts';
 import { t } from '../../i18n/t.ts';
 import type { RoomStore } from '../../state/room-store.ts';
-import { BLOCK_KINDS, createBrawlInput, cycle, flashTimer, HEIGHTS, type BrawlInput } from '../../brawl/input.ts';
+import { BLOCK_KINDS, createBrawlInput, cycle, flashTimer, HEIGHTS, SKILL_KEYS, skillDir, type BrawlInput } from '../../brawl/input.ts';
 import { LOOKS } from '../../brawl/looks.ts';
 import { flightPosition, serverNow, shakeOffset, stopped } from '../../brawl/store.ts';
 import { readShake } from '../../device.ts';
@@ -23,19 +24,22 @@ import { Arena, ARENA, Entrance } from './Arena.tsx';
 import { drawn, fitShadow, SHADOW, shadowArea } from './lights.ts';
 import { feetY, nextSend, onStorePose } from '../send-rule.ts';
 import { Avatar, DamageLabel, RemoteAvatar, shadowed, Trail } from './RemoteAvatar.tsx';
-import { TouchControls } from './TouchControls.tsx';
+import { TouchControls, type Touch } from './TouchControls.tsx';
 import { swingsShown } from '../../test-hooks.ts';
 
 type Move = (p: Vec3, r: number, a: Pose['a'], d?: [number, number]) => void;
 type Brawl = (msg: BrawlMessage) => void;
-type Control = 'forward' | 'backward' | 'leftward' | 'rightward' | 'jump' | 'run' | 'recover' | Skill | Build;
+type Control = 'forward' | 'backward' | 'leftward' | 'rightward' | 'jump' | 'run' | 'recover' | 'up' | 'down' | Skill | Build;
 // 004 US3 (FR-015a): block keys, also the touch buttons' ids.
 type Build = 'place' | 'break' | 'kind' | 'height';
 const BUILDS: Build[] = ['place', 'break', 'kind', 'height'];
 export type BuildChoice = { kind: (typeof BLOCK_KINDS)[number]; h: (typeof HEIGHTS)[number] };
 // 004 T023: skill keys, also the touch buttons' ids (TouchControls).
-type Skill = 'jab' | 'smash' | 'throw' | 'guard' | 'roll';
-const SKILLS: Skill[] = ['jab', 'smash', 'throw', 'guard', 'roll'];
+type Skill = 'jab' | 'smash' | 'throw' | 'special' | 'guard' | 'roll';
+const SKILLS: Skill[] = ['jab', 'smash', 'throw', 'special', 'guard', 'roll'];
+// 006: on a touch screen only guard and roll come through the button store; the four move buttons go through TouchControls,
+// which reads the push direction (FR-004).
+const TOUCHED = new Set<Skill>(['guard', 'roll']);
 
 const KEYS: { name: Control; keys: string[] }[] = [
   { name: 'forward', keys: ['ArrowUp', 'KeyW'] },
@@ -46,9 +50,8 @@ const KEYS: { name: Control; keys: string[] }[] = [
   { name: 'run', keys: ['Shift'] },
   // US5 (FR-029): while flying, jump is the air jump and E the recovery.
   { name: 'recover', keys: ['KeyE'] },
-  { name: 'jab', keys: ['KeyJ'] },
-  { name: 'smash', keys: ['KeyK'] },
-  { name: 'throw', keys: ['KeyL'] },
+  // 006 R3: the four buttons and the held up and down (C also crouches).
+  ...(['jab', 'smash', 'throw', 'special', 'up', 'down'] as const).map((name) => ({ name, keys: [SKILL_KEYS[name]] })),
   { name: 'guard', keys: ['KeyI'] },
   { name: 'roll', keys: ['KeyU'] },
   { name: 'place', keys: ['KeyF'] },
@@ -89,6 +92,7 @@ export default memo(function Scene({ store, move, brawl }: { store: RoomStore; m
   const armed = useSyncExternalStore(store.subscribe, () => !!store.getState().you && inArena(ARENA, store.getState().you!.p));
   const matchRunning = useSyncExternalStore(store.subscribe, () => !!store.getState().brawl.match);
   const [build, setBuild] = useState<BuildChoice>({ kind: 'dirt', h: 0 });
+  const touchRef = useRef<Touch>({ input: null, flash: () => {}, crouch: false, flying: false });
   if (!room || !avatarId) return null;
   const { themeId, objects } = room.roomData;
   const { look, bounds } = THEMES[themeId];
@@ -116,7 +120,7 @@ export default memo(function Scene({ store, move, brawl }: { store: RoomStore; m
               <Arena diff={diff} />
             </group>
             <KeyboardControls map={KEYS}>
-              <Me store={store} move={move} brawl={brawl} avatarId={avatarId} build={build} setBuild={setBuild} />
+              <Me store={store} move={move} brawl={brawl} avatarId={avatarId} build={build} setBuild={setBuild} touchRef={touchRef} />
             </KeyboardControls>
           </Physics>
           {peers.map((p) => (
@@ -136,7 +140,7 @@ export default memo(function Scene({ store, move, brawl }: { store: RoomStore; m
         </Suspense>
       </Canvas>
       <Progress />
-      <TouchControls armed={armed} build={build} />
+      <TouchControls armed={armed} build={build} touchRef={touchRef} />
       {/* Touch screens show the choice on the kind and height buttons. */}
       {armed && !matchMedia('(pointer: coarse)').matches && <BuildLabel build={build} />}
     </>
@@ -247,8 +251,8 @@ function facing(v: { x: number; z: number }): [number, number] | null {
   return n > 0.1 ? [v.x / n, v.z / n] : null;
 }
 
-type MeProps = { store: RoomStore; move: Move; brawl: Brawl; avatarId: string; build: BuildChoice; setBuild: (b: BuildChoice) => void };
-function Me({ store, move, brawl, avatarId, build, setBuild }: MeProps) {
+type MeProps = { store: RoomStore; move: Move; brawl: Brawl; avatarId: string; build: BuildChoice; setBuild: (b: BuildChoice) => void; touchRef: RefObject<Touch> };
+function Me({ store, move, brawl, avatarId, build, setBuild, touchRef }: MeProps) {
   const choice = useRef(build);
   useEffect(() => {
     choice.current = build;
@@ -266,8 +270,10 @@ function Me({ store, move, brawl, avatarId, build, setBuild }: MeProps) {
       show: () => swing.show(performance.now()),
     });
     input.current = i;
+    touchRef.current.input = i;
+    touchRef.current.flash = () => swing.show(performance.now());
     return () => i.dispose();
-  }, [store, brawl, swing]);
+  }, [store, brawl, swing, touchRef]);
   const damage = useSyncExternalStore(store.subscribe, () => {
     const { you, brawl: b } = store.getState();
     return you && inArena(ARENA, you.p) ? (b.fighters[you.peerId]?.damage ?? 0) : null;
@@ -278,6 +284,7 @@ function Me({ store, move, brawl, avatarId, build, setBuild }: MeProps) {
   // The `you` my own sends produced. Any other `you` (correction, a new welcome, the E2E hook) moves the body if it is far off, or else resends my pose.
   const own = useRef(store.getState().you);
   const sending = useRef(false);
+  const crouched = useRef(false);
   const [[x, y, z]] = useState(() => store.getState().you?.p ?? [0, 0, 0]);
 
   useFrame(() => {
@@ -303,6 +310,7 @@ function Me({ store, move, brawl, avatarId, build, setBuild }: MeProps) {
     const fly = you && flightPosition(store.getState().brawl, you.peerId, Date.now());
     // A smash let go while flying or outside the arena is not a release (PR #87 review): forget the press.
     if (fly || !(you && inArena(ARENA, you.p))) pressed.current.smash = false;
+    touchRef.current.flying = !!fly;
     // FR-020: my own hitstop as the attacker holds me too (a target is held by its flight).
     if (you && !fly && stopped(store.getState().brawl, you.peerId, Date.now())) {
       h.setMovement(STILL);
@@ -319,10 +327,17 @@ function Me({ store, move, brawl, avatarId, build, setBuild }: MeProps) {
       own.current = you;
       return;
     }
+    // 006 FR-003: crouching while C (or the guard button pushed down) is held, standing still.
+    const crouch = !!you && inArena(ARENA, you.p) && (!!keys.down || touchRef.current.crouch);
+    if (crouch) {
+      h.setMovement(STILL);
+      h.body.setLinvel({ x: 0, y: h.currLinVel.y, z: 0 }, true);
+    }
     if (you && inArena(ARENA, you.p)) {
-      const touch = useButtonStore.getState().buttons;
+      const buttons = useButtonStore.getState().buttons;
+      const yaw = euler.setFromQuaternion(h.currQuat).y;
       for (const k of SKILLS) {
-        const down = !!keys[k] || !!touch[k];
+        const down = !!keys[k] || (TOUCHED.has(k) && !!buttons[k]);
         if (down === !!pressed.current[k]) continue;
         pressed.current[k] = down;
         const i = input.current;
@@ -330,11 +345,11 @@ function Me({ store, move, brawl, avatarId, build, setBuild }: MeProps) {
         if (k === 'guard') i.guard(down);
         else if (k === 'roll') {
           if (down) i.roll(facing(h.currLinVel) ?? [0, 0]);
-        } else if (down) i.press(k);
+        } else if (down) i.press(k, skillDir({ up: !!keys.up, down: !!keys.down, move: facing(h.currLinVel), facing: facingDir(yaw) }));
         else if (k === 'smash') i.release(k);
       }
       for (const k of BUILDS) {
-        const down = !!keys[k] || !!touch[k];
+        const down = !!keys[k] || !!buttons[k];
         if (down === !!pressed.current[k]) continue;
         pressed.current[k] = down;
         if (!down) continue;
@@ -354,10 +369,14 @@ function Me({ store, move, brawl, avatarId, build, setBuild }: MeProps) {
       sending.current = true; // nextSend sends where I am, then idle
     }
     const v = h.currLinVel;
-    const driving = keys.forward || keys.backward || keys.leftward || keys.rightward || jump || stick.active;
-    const anim = nextSend(driving, sending.current, [v.x, v.y, v.z]);
+    const driving = !crouch && (keys.forward || keys.backward || keys.leftward || keys.rightward || jump || stick.active);
+    let anim = nextSend(driving, sending.current, [v.x, v.y, v.z]);
+    // Every move while crouched says so: the server takes the crouch from the last move.a (006 R3).
+    if (crouch) anim = !crouched.current || sending.current ? 'crouch' : null;
+    else if (crouched.current) anim ??= 'idle';
+    crouched.current = crouch;
     if (!anim) return;
-    sending.current = anim !== 'idle';
+    sending.current = anim !== 'idle' && anim !== 'crouch';
     const r = euler.setFromQuaternion(h.currQuat).y;
     const p: Vec3 = [h.currPos.x, h.currPos.y - FEET, h.currPos.z];
     const themeId = store.getState().room?.roomData.themeId;
