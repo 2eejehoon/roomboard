@@ -85,7 +85,8 @@ export class BrawlSession {
     if (msg.t === 'hold') holdSmash(f, now);
     else if (msg.t === 'guard') setGuard(f, msg.on, now);
     else if (msg.t === 'roll') tryRoll(f, now, this.tuning);
-    else if (msg.t === 'skill') return this.swing(me, msg.k, msg.nonce, members, now);
+    // Until 006 Phase 2 the server picks no move from the direction and has no special (tasks Phase 1 checkpoint).
+    else if (msg.t === 'skill') return msg.k === 'special' ? none : this.swing(me, msg.k, msg.nonce, members, now);
     else if (msg.t === 'block') return this.block(me, msg, members, now);
     else if (msg.t === 'match_start') return this.start(members, now);
     else if (msg.t === 'air') return this.air(me, msg.k, members, now);
@@ -152,7 +153,7 @@ export class BrawlSession {
       blocks: [...this.changed].map(([key, b]) => (b ? [b.cell, b.kind, b.hp] : [key.split(',').map(Number) as Cell, null, 0])),
       fighters: members
         .filter(armed)
-        .map((p) => ({ peerId: p.peerId, damage: Math.round(p.fighter.damage), launch: p.fighter.flight, stocks: playing(this.match, p.peerId)?.stocks ?? null })),
+        .map((p) => ({ peerId: p.peerId, damage: Math.round(p.fighter.damage), launch: p.fighter.flight, stocks: playing(this.match, p.peerId)?.stocks ?? null, gauge: 0 })),
       match: this.match && this.running(this.match.startedAt),
     };
   }
@@ -346,11 +347,12 @@ export class BrawlSession {
         cause: 'hit',
       };
       takeHit(o.fighter, r, launch, now);
-      return { peerId: o.peerId, damage: Math.round(r.damage), guarded, hitstopMs: r.hitstopMs, launch };
+      const stunMs = Math.round(o.fighter.stunUntil - now);
+      return { peerId: o.peerId, damage: Math.round(r.damage), guarded, hitstopMs: r.hitstopMs, height: t.skills[used.id].height, stunMs, real: guarded ? 0 : 1, gauge: 0, launch };
     });
     const hitstopMs = Math.max(0, ...hits.map((h) => h.hitstopMs));
     const readyAt = commitSkill(me.fighter, used, now, hitstopMs, t);
-    const swing: ServerMessage = { t: 'swing', peerId: me.peerId, k, ...(used.step && { step: used.step }), at: now, hitstopMs, readyAt, hits };
+    const swing: ServerMessage = { t: 'swing', peerId: me.peerId, k, move: used.id, ...(used.step && { step: used.step }), at: now, hitstopMs, readyAt, gauge: 0, hits };
     return { send: members.map((p) => ({ to: p.peerId, msg: p === me && nonce !== undefined ? { ...swing, nonce } : swing })) };
   }
 }

@@ -1,8 +1,9 @@
 // WebSocket messages (contracts/websocket.md). These schemas are the source of truth; the doc's examples are tested against them.
 import { z } from 'zod';
+import { TUNING } from './brawl/tuning.ts';
 import { THEME_IDS } from './themes.ts';
 
-export const PROTOCOL_VERSION = 2;
+export const PROTOCOL_VERSION = 3;
 export const MAX_MESSAGE_BYTES = 2048;
 
 export const CLOSE = {
@@ -17,7 +18,8 @@ export const CLOSE = {
 
 export const roomIdSchema = z.string().regex(/^[A-Za-z0-9_-]{10}$/);
 const vec3 = z.tuple([z.number(), z.number(), z.number()]);
-const anim = z.enum(['idle', 'walk', 'run', 'jump']);
+// 006: crouch (move.a, FR-003).
+const anim = z.enum(['idle', 'walk', 'run', 'jump', 'crouch']);
 const nonce = z.string().max(32);
 const channel = z.int().min(1);
 const cell = z.tuple([z.int(), z.int(), z.int()]);
@@ -30,10 +32,16 @@ export const launchSchema = z.object({
   p: z.tuple([decimals(2), decimals(2), decimals(2)]),
   v: z.tuple([decimals(3), decimals(3), decimals(3)]),
   s: decimals(3),
-  cause: z.enum(['hit', 'wall', 'air', 'recover', 'block']),
+  cause: z.enum(['hit', 'wall', 'air', 'recover', 'block', 'bounce', 'chase', 'dash']),
+  // 006 gravity scale (FR-008), absent = 1.
+  g: decimals(2).optional(),
 });
 const blockKind = z.enum(['dirt', 'stone']);
-const skill = z.enum(['jab', 'smash', 'throw']);
+// The four buttons and the direction held when pressed (006 FR-001); the server picks the move (data-model "기술 표").
+const skill = z.enum(['jab', 'smash', 'throw', 'special']);
+const skillDir = z.enum(['none', 'fwd', 'back', 'up', 'down']);
+const moveId = z.enum([...(Object.keys(TUNING.skills) as (keyof typeof TUNING.skills)[]), 'burst', 'guardPush']);
+const hitHeight = z.enum(['high', 'mid', 'low', 'grab']);
 const height = z.union([z.literal(-1), z.literal(0), z.literal(1)]);
 
 export const roomDataSchema = z.object({
@@ -73,7 +81,7 @@ export const clientMessageSchema = z.discriminatedUnion('t', [
   z.object({ t: z.literal('chat'), text: z.string().trim().min(1).max(200), nonce: nonce.optional() }),
   // 004 (contracts/websocket.md v2)
   z.object({ t: z.literal('hold'), k: z.literal('smash') }),
-  z.object({ t: z.literal('skill'), k: skill, nonce: nonce.optional() }),
+  z.object({ t: z.literal('skill'), k: skill, d: skillDir.optional(), nonce: nonce.optional() }),
   z.object({ t: z.literal('guard'), on: z.boolean() }),
   z.object({ t: z.literal('roll'), d: dir }),
   z.object({ t: z.literal('air'), k: z.enum(['jump', 'recover']) }),
@@ -95,7 +103,9 @@ export const serverMessageSchema = z.discriminatedUnion('t', [
     spawn: vec3,
     arena: z.object({
       blocks: z.array(z.tuple([cell, blockKind.nullable(), z.int().min(0)])),
-      fighters: z.array(z.object({ peerId: z.string(), damage: z.int().min(0), launch: launchSchema.nullable(), stocks: z.int().min(0).nullable() })),
+      fighters: z.array(
+        z.object({ peerId: z.string(), damage: z.int().min(0), launch: launchSchema.nullable(), stocks: z.int().min(0).nullable(), gauge: z.int().min(0) }),
+      ),
       match: matchSchema.nullable(),
     }),
     at: z.int(),
@@ -119,17 +129,32 @@ export const serverMessageSchema = z.discriminatedUnion('t', [
   z.object({ t: z.literal('room_updated'), room }),
   z.object({ t: z.literal('room_deleted'), by: z.enum(['owner', 'admin']) }),
   z.object({ t: z.literal('error'), code: z.enum(['bad_message', 'unsupported_version', 'not_joined']) }),
-  // 004 (contracts/websocket.md v2)
+  // 004 (contracts/websocket.md v2) and 006 (v3)
   z.object({
     t: z.literal('swing'),
     peerId: z.string(),
     k: skill,
+    move: moveId,
     step: z.int().min(1).optional(),
     nonce: nonce.optional(),
     at: z.int(),
     hitstopMs: z.int().min(0),
     readyAt: z.int(),
-    hits: z.array(z.object({ peerId: z.string(), damage: z.int().min(0), guarded: z.boolean(), hitstopMs: z.int().min(0), launch: launchSchema })),
+    gauge: z.int().min(0),
+    to: vec3.optional(),
+    hits: z.array(
+      z.object({
+        peerId: z.string(),
+        damage: z.int().min(0),
+        guarded: z.boolean(),
+        hitstopMs: z.int().min(0),
+        height: hitHeight,
+        stunMs: z.int().min(0),
+        real: z.int().min(0),
+        gauge: z.int().min(0),
+        launch: launchSchema,
+      }),
+    ),
   }),
   z.object({
     t: z.literal('launch'),

@@ -14,13 +14,13 @@ const room = { id: 'seedroom01', title: '시드 방', description: '', roomData:
 const peer = (peerId: string, p: [number, number, number]) => ({ peerId, nickname: `닉 ${peerId}`, avatarId: 'char-01', p, r: 0, a: 'idle' as const });
 const welcome = (at: number): ServerMessage => ({
   t: 'welcome',
-  v: 2,
+  v: 3,
   you: { peerId: 'me', nickname: '느긋한 수달', avatarId: 'char-03' },
   channel: 1,
   room,
   peers: [peer('b', [31.5, 1, 4.5])],
   spawn: [0, 0, 4],
-  arena: { blocks: [], fighters: [{ peerId: 'b', damage: 7, launch: null, stocks: null }], match: null },
+  arena: { blocks: [], fighters: [{ peerId: 'b', damage: 7, launch: null, stocks: null, gauge: 0 }], match: null },
   at,
 });
 const launch: Launch = { t: 20_035, p: [31.5, 1, 4.5], v: [3, 6, 0], s: 10, cause: 'hit' };
@@ -28,11 +28,13 @@ const swing = (at: number, l = launch): ServerMessage => ({
   t: 'swing',
   peerId: 'me',
   k: 'jab',
+  move: 'jab1',
   step: 1,
   at,
   hitstopMs: 35,
   readyAt: at + 385,
-  hits: [{ peerId: 'b', damage: 10, guarded: false, hitstopMs: 35, launch: l }],
+  gauge: 0,
+  hits: [{ peerId: 'b', damage: 10, guarded: false, hitstopMs: 35, height: 'high', stunMs: 52, real: 1, gauge: 0, launch: l }],
 });
 const store = () => {
   const s = new RoomStore();
@@ -135,7 +137,7 @@ describe('brawl store: feel (US2, FR-020~024)', () => {
     for (const s of [one, two]) expect(feel(s.getState().brawl, 'b')).toEqual({ stopUntil: 20_035, trail: true, color: 'white' });
     one.apply({ t: 'landed', peerId: 'b', p: [33, 1, 4.5], end: 'land', at: 21_000 }, 21_050);
     expect(feel(one.getState().brawl, 'b').trail).toBe(false);
-    one.apply({ ...swing(22_000), hits: [{ peerId: 'b', damage: 55, guarded: false, hitstopMs: 35, launch }] } as ServerMessage, 22_050);
+    one.apply({ ...swing(22_000), hits: [{ peerId: 'b', damage: 55, guarded: false, hitstopMs: 35, height: 'high', stunMs: 52, real: 1, gauge: 0, launch }] } as ServerMessage, 22_050);
     expect(feel(one.getState().brawl, 'b').color).toBe('yellow');
   });
 

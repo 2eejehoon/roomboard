@@ -14,7 +14,7 @@ function store() {
   const s = new RoomStore();
   s.apply({
     t: 'welcome',
-    v: 2,
+    v: 3,
     you: { peerId: 'me', nickname: '느긋한 수달', avatarId: 'char-03' },
     channel: 2,
     room,

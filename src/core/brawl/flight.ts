@@ -5,7 +5,7 @@ import { cellKey, type Arena, type BlockKind, type Cell, type Grid } from './are
 import { roundTo } from './knockback.ts';
 import type { Tuning } from './tuning.ts';
 
-export type Launch = { t: number; p: Vec3; v: Vec3; s: number; cause: 'hit' | 'wall' | 'air' | 'recover' | 'block' };
+export type Launch = { t: number; p: Vec3; v: Vec3; s: number; cause: 'hit' | 'wall' | 'air' | 'recover' | 'block' | 'bounce' | 'chase' | 'dash'; g?: number };
 // wall: a side or bottom face, with the face's axis and the velocity it was hit with (FR-019, hitWall).
 export type FlightEnd = { kind: 'land' | 'wall' | 'ko'; t: number; p: Vec3; cell?: Cell; axis?: number; v?: Vec3 };
 // vels[i]: the velocity of the step from points[i], for a relaunch from there (cause block).
