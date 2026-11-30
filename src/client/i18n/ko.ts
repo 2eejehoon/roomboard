@@ -119,6 +119,7 @@ export const ko = {
   'admin.bugs.issued': '이슈 #{n}을 만들었어요',
   'admin.bugs.discard': '버리기',
   'room3d.loading': '3D 불러오는 중 {n}%',
+  'perf.line': '프레임 p50 {p50}ms · p95 {p95}ms · 드로우 {calls} · 삼각형 {tris}',
   'room3d.joystick': '이동',
   'room3d.jump': '점프',
   'brawl.jab': '잽',

@@ -21,6 +21,7 @@ import { readShake } from '../../device.ts';
 import { TUNING } from '../../../core/brawl/tuning.ts';
 import { Arena, ARENA, Entrance } from './Arena.tsx';
 import { drawn, fitShadow, SHADOW, shadowArea } from './lights.ts';
+import { frameStats, perfShown, perfText } from './perf.ts';
 import { feetY, nextSend, onStorePose } from '../send-rule.ts';
 import { Avatar, DamageLabel, RemoteAvatar, shadowed, Trail } from './RemoteAvatar.tsx';
 import { TouchControls } from './TouchControls.tsx';
@@ -93,6 +94,7 @@ export default memo(function Scene({ store, move, brawl }: { store: RoomStore; m
   const { themeId, objects } = room.roomData;
   const { look, bounds } = THEMES[themeId];
   const show = drawn(armed, matchRunning);
+  const perf = perfShown(location.search);
   return (
     <>
       <HoldPage sky={look.sky} />
@@ -133,9 +135,11 @@ export default memo(function Scene({ store, move, brawl }: { store: RoomStore; m
               <Trail key={peerId} launch={f.launch} blocks={diff} at={() => Math.round((serverNow(store.getState().brawl, Date.now()) - f.launch!.t) / TUNING.stepMs)} />
             ) : null,
           )}
+          {perf && <PerfProbe />}
         </Suspense>
       </Canvas>
       <Progress />
+      {perf && <p id="perf" style={{ position: 'fixed', left: 0, bottom: 0, margin: 0, padding: '2px 8px', background: 'rgb(255 255 255 / 0.85)', font: '12px monospace', pointerEvents: 'none' }} />}
       <TouchControls armed={armed} build={build} />
       {/* Touch screens show the choice on the kind and height buttons. */}
       {armed && !matchMedia('(pointer: coarse)').matches && <BuildLabel build={build} />}
@@ -150,6 +154,21 @@ function BuildLabel({ build }: { build: BuildChoice }) {
       {t('brawl.kind', { kind: t(`brawl.kind.${build.kind}`) })} · {t('brawl.height', { h: t(`brawl.height.${build.h}`) })}
     </p>
   );
+}
+
+// FR-016: the last 120 frame gaps and what the renderer drew, written into the line every 30 frames (no React render).
+function PerfProbe() {
+  const gaps = useRef<number[]>([]);
+  const last = useRef(0);
+  const frame = useRef(0);
+  useFrame(({ gl }) => {
+    const now = performance.now();
+    if (last.current) gaps.current = [...gaps.current.slice(-119), now - last.current];
+    last.current = now;
+    const out = ++frame.current % 30 === 0 && document.getElementById('perf');
+    if (out) out.textContent = perfText(frameStats(gaps.current), gl.info.render);
+  });
+  return null;
 }
 
 function Progress() {

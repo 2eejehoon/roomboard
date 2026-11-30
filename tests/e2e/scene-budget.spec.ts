@@ -24,10 +24,12 @@ test('007 scene budget per view', async ({ browser }) => {
   for (const themeId of THEME_IDS) {
     const page = await newPage(browser);
     await page.addInitScript(probe);
-    await enter(page, `/rooms/${await themeRoom(page, themeId)}`);
+    await enter(page, `/rooms/${await themeRoom(page, themeId)}?perf`);
     await expect(page.getByRole('status').filter({ hasText: '%' })).toHaveCount(0, { timeout: 60_000 });
     await page.waitForTimeout(2000); // models in, camera settled
     const room = (views[`${themeId} spawn`] = await sample(page, 2000));
+    // FR-016: ?perf shows the device's own frame times and counts (a DOM line, nothing the GPU counts above).
+    await expect(page.locator('#perf')).toHaveText(/p95 \d+ms · 드로우 \d+/);
     check(`${themeId} spawn`, 'main draws', room.mainDraws, BUDGET.room.mainDraws);
     check(`${themeId} spawn`, 'main triangles', room.mainTris, BUDGET.roomTris.mainTris);
     check(`${themeId} spawn`, 'shadow triangles', room.shadowTris, BUDGET.roomTris.shadowTris);
