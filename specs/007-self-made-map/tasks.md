@@ -54,7 +54,7 @@
 
 - [ ] T010 [P] [US1] 단위 테스트 먼저(`tests/client/map-blocks.test.ts`): `blockDelta(prev, next)`가 바뀐 칸만(놓기·부수기·내구 감소) 돌려줌, `stageOf(hp, max, stages)` 경계(돌 4·3·2·1 → 0~3, 흙 1 → 0),
   종류마다 지오메트리 삼각형 ≤ 30, 아틀라스 칸이 겹치지 않고 전체 ≤ 512², `LOOKS.blocks`의 모든 종류가 `BlockKind`와 같다. 실패 확인.
-- [ ] T011 [US1] `probe`에 프레임의 `bufferData`·`bufferSubData` 바이트(R3)를 더하고, `scene-budget.spec`에 줄 추가 먼저: 개발 훅 `fillBlocks(2000)`(가게 상태만 바꿈, 서버 없음) 뒤 블록 삼각형 ≤ 60k·드로우 ≤ 종류 수, 기본 경기장 블록 ≤ 30k,
+- [ ] T011 [US1] spec 표 "20명 블록 변경" 행에 한 칸 변경 업로드 바이트 상한 숫자를 먼저 적고(표 일치 테스트, PR #115 리뷰), `probe`에 프레임의 `bufferData`·`bufferSubData` 바이트(R3)를 더하고, `scene-budget.spec`에 줄 추가 먼저: 개발 훅 `fillBlocks(2000)`(가게 상태만 바꿈, 서버 없음) 뒤 블록 삼각형 ≤ 60k·드로우 ≤ 종류 수, 기본 경기장 블록 ≤ 30k,
   `setBlock` 한 칸 변경 프레임의 업로드 바이트 ≤ 상한(인스턴스 몇 개 분량). main(`key={blocks.length}`)에서 실패 확인(전체 버퍼 재생성).
 - [ ] T012 [US1] `Arena.tsx`: 종류별 고정 용량 `InstancedMesh`, 칸 → 번호 지도, 바뀐 칸만 `setMatrixAt` + `addUpdateRange`, 충돌체는 칸 키로 바뀐 칸만(R3). T011 통과 확인.
 - [ ] T013 [US1] `room3d/map/blocks.ts`·`atlas.ts`: 흙(둥근 윗면, 알갱이)·돌(모따기, 줄눈·결) 지오메트리, 시드 고정 절차적 아틀라스, `stage` 인스턴스 속성으로 금 간 단계(R3).
