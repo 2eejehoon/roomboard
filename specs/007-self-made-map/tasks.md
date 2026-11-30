@@ -24,15 +24,23 @@
 
 ## Phase 1: 예산 PR 검사 + 보이는 곳만, 그림자는 있는 곳에 (US3, US1 시나리오 5) — 첫 구현 PR
 
-- [ ] T001 [US3] `tests/bench/perf-scene/probe.ts`: `perf-scene.spec.ts`의 `probe`·`sample`을 옮기고 두 값을 더한다: 프레임의 `bufferData`·`bufferSubData` 바이트(패스 무관),
-  그림자 패스의 인스턴스 드로우 수(`shadowInstanced`). bench는 이 파일을 import한다(동작 같음, 한 번 돌려 R1 표와 같은 열이 나오는지 확인).
-- [ ] T002 [P] [US3] `tests/scripts/scene-budget-table.test.ts` 먼저: `tests/bench/perf-scene/budget.ts`의 항목마다 `row`가 spec "성능 예산" 표의 행이고 숫자가 그 행에 있다.
-  파일이 없어 실패 확인 → `budget.ts`(data-model "예산") 작성.
-- [ ] T003 [US3] `tests/e2e/scene-budget.spec.ts`(모바일만): 테마마다 스폰 시점과 경기장 시작 시점을 `probe`로 재고, 방 시점 드로우 40/40·삼각형 60k/60k, 경기장 시점의
-  방 인테리어 0(경기장 시점 본·그림자 드로우 ≤ 블록 종류 수 + 섬·배경 15 + 아바타 몫), 그림자 ≤ 본 패스(드로우·삼각형), 경기장 시점 `shadowInstanced` ≥ 블록 종류 수(블록이 그림자를 드리움),
-  텍스처 24MB를 본다. 실패 문구 `<시점> <항목> <값> > <상한>`. main에서 돌려 실패하는 줄과 값을 여기에 적는다(R1로는 도서관·정원 경기장 그림자 > 본 패스).
-- [ ] T004 [US1] `room3d/lights.ts`의 `SHADOW`와 그림자 카메라 맞추기(방 경계 또는 경기장 + 섬 여백, R4), `Scene.tsx`에서 `inArena`로 방·경기장 그룹 `visible`
-  (충돌체는 그대로). 방에서는 판이 진행 중이면 경기장도 그린다(탈락자 관전, 004 FR-026). 그릴 그룹은 순수 함수 `drawn`, 단위 테스트 먼저. T003 경기장 줄이 통과하는지 확인. 방 시점에서 아직 넘는 줄(책장 메시 분할 등)은 값을 적고 T043에서 켠다. 그 줄은 이 PR의 검사에 넣지 않는다고 PR 본문에 쓴다.
+- [X] T001 [US3] `tests/bench/perf-scene/probe.ts`: `perf-scene.spec.ts`의 `probe`·`sample`을 옮기고 프레임의 `bufferData`·`bufferSubData` 바이트(`uploadBytes`, 창 안 가장 큰 프레임)를 더한다.
+  bench는 이 파일을 import한다.
+  - 처음 계획한 그림자 패스 인스턴스 드로우 수는 뺐다: 그림자 카메라 밖의 인스턴스 메시도 그려져서(main에서 경기장 1) 블록 그림자가 실제로 지는지 증명하지 못한다.
+    그림자 범위는 T004의 단위 테스트가 본다.
+- [X] T002 [P] [US3] `tests/scripts/scene-budget-table.test.ts` 먼저: `budget.ts`의 항목마다 `row`가 spec "성능 예산" 표의 행이고 숫자가 그 행에 있다(60k·2,000 표기 허용).
+  - 실패 확인: 파일이 없어 모듈 오류. 작성 뒤 통과, `mainDraws`를 41로 바꾸면 그 항목만 실패.
+- [X] T003 [US3] `tests/e2e/scene-budget.spec.ts`(모바일만): 테마마다 스폰 시점(드로우 40, 삼각형 60k/60k, 텍스처 24MB)과 경기장 시작 시점(본 드로우 ≤ 블록 종류 수 + 섬·배경 15 + 내 아바타 2,
+  그림자 ≤ 본 패스 드로우·삼각형, 텍스처 24MB). 실패 문구 `<시점> <항목> <값> > <상한>`. `themeRoom`은 visual.spec과 같이 `helpers.ts`에서 쓴다(방 만들기 한도를 한 번만 씀).
+  - 실패 확인(main 코드, 2026-11-30): `cafe arena shadow triangles over main 10170 > 10152`, `library arena shadow draws over main 41 > 9`(삼각형 45014 > 13560),
+    `garden arena shadow draws over main 21 > 10`(삼각형 20638 > 11858).
+- [X] T004 [US1] `room3d/lights.ts`의 `SHADOW`, `shadowArea`(방 경계, 또는 경기장 바닥부터 + 여백 2m), `fitShadow`(영역을 감싸는 구 → 정사영 카메라),
+  `Scene.tsx`에서 `inArena`로 방·경기장 그룹 `visible`(충돌체는 그대로). 방에서는 판이 진행 중이면 경기장도 그린다(탈락자 관전, 004 FR-026, 순수 함수 `drawn`). 단위 테스트 `tests/client/map-shadow.test.ts` 먼저(모듈 없음으로 실패 확인): 테마 × 방/경기장마다 영역 모서리 8개가 그림자 카메라 안, `drawn`의 네 경우.
+  - 구현 중 찾은 두 버그(검사가 잡음): 해의 `target`이 장면 밖이라 matrixWorld가 원점에 머묾(방 중심이 원점이라 지금까지 우연히 맞음), R3F가 `shadow-camera-left` 등을 바꿔도
+    `updateProjectionMatrix`를 부르지 않아 처음 방 크기가 남음(카페 경기장에서 아바타 그림자 없음). `aim` 객체를 장면에 두고 범위가 바뀌면 투영을 다시 만든다.
+  - 결과(2026-11-30, 컨테이너): 경기장 본/그림자 드로우 카페 9/7, 도서관 9/7, 정원 10/8, 삼각형은 그림자 = 본 − 24(출구·가장자리는 그림자 없음).
+    방 스폰 그림자 드로우 카페 12, **도서관 46 > 40**, 정원 21, 그림자 삼각형이 본보다 큼(카페 9.8k 대 8.8k, 도서관 43.6k 대 8.3k, 정원 15.6k 대 14.9k).
+    방 시점의 그림자 드로우(≤ 40, ≤ 본)와 그림자 ≤ 본 삼각형은 이 PR 검사에 넣지 않았고 T043에서 켠다.
 - [ ] T005 [US3] CI 시간: T003을 더한 `ci` 작업 시간을 재서 15분 상한 안인지 본다. 넘으면 R7대로 E2E를 병렬 작업으로 나누고 결과를 모으는 작업이 `ci` 이름을 갖게 한다.
 - [ ] T006 [US3] bench 다시 재기(R1 표와 같은 열): 그림자 패스 값이 줄었는지, 경기장 그림자에 블록이 들어갔는지 research R1 아래에 적는다.
 
