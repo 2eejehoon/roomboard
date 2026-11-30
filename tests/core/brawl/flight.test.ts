@@ -88,6 +88,14 @@ describe('walls (FR-019, US3 scenarios 3~5, T034)', () => {
     expect(run(launch([30.5, 4, 12.5], [0, -1, 0], 2), withBlocks([10, 2, 12])).end.kind).toBe('land');
   });
 
+  it('006 R5: a bounce and a break keep the flight\'s gravity scale g; without g there is none', () => {
+    const scaled = { ...toWall(2), g: 1.3 };
+    const end = run(scaled, withBlocks([15, 2, 12])).end;
+    expect(hitWall(scaled, end, 'dirt', null, 10, TUNING).launch!.g).toBe(1.3);
+    expect(hitWall({ ...toWall(12), g: 1.3 }, hit(12), 'dirt', null, 10, TUNING).launch!.g).toBe(1.3);
+    expect(hitWall(toWall(2), hit(2), 'dirt', null, 10, TUNING).launch).not.toHaveProperty('g');
+  });
+
   it('strength 2 into dirt bounces back: the face mirrored, strength × 0.5, extra damage strength × 0.5 % (US3-3)', () => {
     const end = hit(2);
     const r = hitWall(toWall(2), end, 'dirt', null, 10, TUNING);

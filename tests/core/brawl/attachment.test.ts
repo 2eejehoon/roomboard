@@ -58,7 +58,5 @@ describe('socket attachment size (R3)', () => {
     };
     const size = serialize(attachment).length;
     expect(size).toBeLessThan(LIMIT);
-    // Recorded in tasks.md T008.
-    expect(size).toBeLessThan(2048);
   });
 });

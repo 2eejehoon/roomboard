@@ -102,7 +102,8 @@ export type WallHit = { result: 'bounce' | 'break' | 'tech'; launch: Launch | nu
 // The strength is the flight's starting one.
 export function hitWall(launch: Launch, end: FlightEnd, kind: BlockKind, guardPressedAt: number | null, damage: number, t: Tuning): WallHit {
   const s = launch.s;
-  const from = { t: Math.round(end.t), p: end.p.map((x) => roundTo(x, t.precision.p)) as Vec3, cause: 'wall' as const };
+  // A wall keeps the flight's gravity scale (006 R5).
+  const from = { t: Math.round(end.t), p: end.p.map((x) => roundTo(x, t.precision.p)) as Vec3, cause: 'wall' as const, ...(launch.g !== undefined && { g: launch.g }) };
   const v = end.v!;
   if (s >= t.wall.breakAt[kind]) return { result: 'break', launch: { ...from, v: v.map((x) => roundTo(x, t.precision.v) + 0) as Vec3, s }, damage };
   if (guardPressedAt !== null && guardPressedAt <= end.t && end.t - guardPressedAt <= t.wall.techWindowMs) return { result: 'tech', launch: null, damage };

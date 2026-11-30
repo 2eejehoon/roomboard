@@ -329,6 +329,11 @@ describe('BrawlSession: walls (US3 scenarios 3~5, FR-019)', () => {
     expect(landed).toMatchObject({ peerId: 'b', end: 'tech' });
     expect(landed.p.slice(0, 2)).toEqual([32, 1]);
     expect(s.participant('b')!.fighter!).toMatchObject({ damage: 3, flight: null, stunUntil: landed.at });
+    // 006 C18: the tech closes the open combo window there, so a hit before the jab's 600 is a new (protected) window, real 1.
+    expect(s.participant('b')!.fighter!.combo).toMatchObject({ until: landed.at, closedAt: landed.at });
+    await send(s, 'b', { t: 'guard', on: false }, 20_390);
+    const [swing] = msgs(await send(s, 'a', { t: 'skill', k: 'jab' }, 20_400), 'a', 'swing');
+    expect(swing.hits[0]).toMatchObject({ real: 1, stunMs: 540 });
   });
 
   it('a smash breaks the dirt and flies on; the block is gone for a newcomer, with no block message', async () => {
@@ -354,6 +359,17 @@ describe('BrawlSession: walls (US3 scenarios 3~5, FR-019)', () => {
     const [relaunch] = msgs(out, 'a', 'launch');
     expect(relaunch).toMatchObject({ peerId: 'b', at: 20_200, launch: { t: 20_200, cause: 'block' } });
     expect(s.nextEventAt()).not.toBe(before);
+  });
+
+  it('006 R5: a block relaunch keeps the flight\'s gravity scale g', async () => {
+    const s = await duel([30.5, 1, 4.5], ['c']);
+    await send(s, 'c', { t: 'move', p: [33.5, 1, 4.5], r: EAST, a: 'walk' }, 15_000);
+    await send(s, 'a', { t: 'hold', k: 'smash' }, 19_000);
+    await send(s, 'a', { t: 'skill', k: 'smash' }, 20_000);
+    const b = s.participant('b')!.fighter!;
+    b.flight = { ...b.flight!, g: 1.3 };
+    const [relaunch] = msgs(await send(s, 'c', { t: 'block', op: 'place', kind: 'stone', h: 1 }, 20_200), 'a', 'launch');
+    expect(relaunch.launch).toMatchObject({ cause: 'block', g: 1.3 });
   });
 
   it('breaking the wall a flight is about to hit relaunches it {cause: block}; no wall bounce follows (PR #91 review)', async () => {

@@ -52,7 +52,7 @@
   → 실패 확인: `simulate`가 `g`를 무시해 20번째 간격의 낙하량이 0.25(기대 0.5).
 - [x] T008 [P] `tests/worker/room-do.test.ts`에 더함(R3): `room-do.ts`가 쓰는 attachment 전체(`peerId`·`connectedAt`·participant: 신원·자세·fighter)를 가장 크게(궤적·콤보 상태·캔슬·추격·게이지 모두, 피해 999.99…, 긴 닉네임) 만들어 `node:v8` `serialize` 길이 < 16,384(Cloudflare 문서 상한, research R3).
   → 워커 테스트 풀(workerd)에는 `nodejs_compat`이 없어 `node:v8`을 못 쓰므로 `tests/core/brawl/attachment.test.ts`에 둔다. 2KB는 plan 때 잘못 적은 상한이었다(문서는 16,384바이트, research R3를 고침).
-    측정 863바이트(fighter 키가 하나라도 빠지면 실패하게 함). 실패 확인: 이 검사는 새 기능이 아니라 크기 보증이라 처음부터 통과한다(fighter 필드 목록 검사는 `readyAt`·`combo` 등이 없을 때 실패).
+    측정 863바이트. 실패 확인: Phase 1의 `fighter.ts`(9ab0b6e)로 돌리면 fighter 키 목록이 17개 대 22개로 달라 실패(테스트가 채운 `readyAt`·`chain`·`crouching`·`gauge`·`combo`가 없음). 크기 검사 자체는 처음부터 상한 안이다.
 - [x] T009 [P] `tests/core/brawl/knockback.test.ts`에 더함(FR-006·FR-024, R7): 분기 마무리(push·rise·lowSweep)는 0%에서도 타격 정지 150(마무리, 004 FR-020의 세기 공식 64가 아님), 필살 200·초필살 300, 캔슬로 나간 기술 + 30(마무리 150이면 180). 연속기 속도 계수는 창 안 타격의 `v`에만(같은 입력의 `s`·경직·타격 정지는 계수 1과 같음, 창을 여는 첫 타는 계수 1).
   → 실패 확인: push 타격 정지 67(기대 150), dash 120(기대 200), 캔슬 smash 112(기대 142), `chainSpeedScale` 없음.
 - [x] T010 [P] `tests/core/brawl/combo.test.ts`(FR-010·011·012·021·023, SC-003·SC-004): 아래 **표 C** 전부와 **속성 테스트 S**. 시각은 ms, 첫 타격 0. `comboHit`만 부른다(순수 함수).
@@ -112,6 +112,7 @@
   직선(R4) 때문에 004 단위·E2E 중 옆으로 비켜 선 사람을 잽으로 맞히던 경우는 직선 안으로 옮기고, E2E를 바꾸면 PR에 FR-014 때문이라고 적는다(SC-006).
   T013과 기존 brawl-session·worker 테스트 통과.
   → 공중 판정은 지금 위치의 발 아래 블록으로 한다(research R6를 고침: 윗면을 미끄러지는 사람은 땅). 004 US1-7 "잽 뒤 반격" 테스트는 006 FR-012대로 단발 강펀치로 바꾸고, 혼자 맞힌 잽은 콤보 경직 600을 확인한다.
+    벽 낙법은 열린 콤보 창을 그 시각에 닫고(C18, `cutStun`), 벽 튕김·뚫림과 블록 재발사 궤적은 `g`를 이어받는다(data-model). 둘 다 테스트를 먼저 더해 실패를 확인했다(창 `until` 20600 그대로, `g` undefined).
     캔슬·게이지 소비·필살(`special`)은 Phase 7·8(T029·T032)에서 한다. 그때까지 서버는 `special`을 무시한다. 게이지는 쌓기만 한다(넉아웃 뒤 남기기는 T029).
 
 **Checkpoint**: 서버가 006 판정을 한다. 화면은 004 버튼만 보내므로 그대로 동작한다.

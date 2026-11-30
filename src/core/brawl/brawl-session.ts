@@ -4,7 +4,7 @@ import type { ClientMessage, ServerMessage } from '../protocol.ts';
 import type { Outbox, Participant } from '../room-session.ts';
 import type { Vec3 } from '../themes.ts';
 import { buildGrid, canPlace, cellKey, hitBlock, inArena, placeBlock, removeBlock, startPoint, targetCell, type Arena, type Block, type Cell, type Changes, type Grid } from './arena.ts';
-import { comboHit } from './combo.ts';
+import { comboHit, cutStun } from './combo.ts';
 import { canAct, commitSkill, facesFront, holdSmash, newFighter, setGuard, takeHit, tryRoll, trySkill, type Fighter } from './fighter.ts';
 import { crosses, hitWall, onGround, positionAt, simulate, type Flight, type Launch } from './flight.ts';
 import { chainSpeedScale, facingDir, launchVector, resolveHit, roundTo, steer } from './knockback.ts';
@@ -217,7 +217,7 @@ export class BrawlSession {
       const launch = f.flight!;
       const r = hitWall(launch, end, kind, f.guardPressedAt, f.damage, this.tuning);
       if (r.result === 'tech') {
-        [f.flight, f.stunUntil] = [null, at];
+        [f.flight, f.stunUntil, f.combo] = [null, at, cutStun(f.combo, at)];
         return this.stand(me, end.p, 'tech', at, members);
       }
       f.damage = r.damage;
@@ -292,7 +292,7 @@ export class BrawlSession {
     const send: Outbox['send'] = [];
     for (const o of hit) {
       const l = o.fighter.flight!;
-      const launch: Launch = now <= l.t ? { ...l, cause: 'block' } : { t: now, ...this.here(l, now), s: l.s, cause: 'block' };
+      const launch: Launch = now <= l.t ? { ...l, cause: 'block' } : { t: now, ...this.here(l, now), s: l.s, cause: 'block', ...(l.g !== undefined && { g: l.g }) };
       o.fighter.flight = launch;
       send.push(...everyone(members, { t: 'launch', peerId: o.peerId, at: now, launch }).send);
     }
