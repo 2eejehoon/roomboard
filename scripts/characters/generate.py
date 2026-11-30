@@ -1,4 +1,4 @@
-# 005 hero character (route 1: scripted, as polished as we can). Run: bpyenv/bin/python hero.py <out.glb> [variant]
+# 005 character generator (style: specs/005-own-characters/style-guide.md). Run: see scripts/characters/README.md
 # Body and hair are signed distance fields (smooth unions of round cones and ellipsoids) meshed with marching cubes, so the
 # surface is one seamless piece; the body is skinned with automatic weights to a 21-bone rig; eyes have eyeballs, irises,
 # lids with a blink shape key; ambient occlusion is baked into vertex colours. Blender Z-up, front -Y, metres (x2 at export).
@@ -188,7 +188,7 @@ def decimate(o, target):
     bpy.ops.object.modifier_apply(modifier='cs')
 
 # body
-bv, bf = mesh_from_field(field_body, (-0.52, -0.25, -0.01), (0.52, 0.2, 1.42), 0.006)
+bv, bf = mesh_from_field(field_body, (-0.52, -0.25, -0.01), (0.52, 0.2, 1.53), 0.006)  # above the skull top (head + 0.185), so the crown is closed
 body = to_object('Body', bv, bf)
 decimate(body, TARGET_BODY_TRIS)
 

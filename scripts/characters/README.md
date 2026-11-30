@@ -8,4 +8,5 @@ python3 -m venv .venv-bpy && .venv-bpy/bin/pip install bpy==5.2.5 scikit-image==
 npx -y @gltf-transform/cli@4.5.1 meshopt out.glb out.m.glb
 ```
 
-지금은 대표 캐릭터 시안 단계다(specs/005-own-characters/research.md R1). 확정되면 부위·팔레트 분리와 예산 검사를 더한다.
+스타일은 확정됐다(specs/005-own-characters/style-guide.md, 판례 2026-11-30-character-style). 지금 스크립트는 대표 캐릭터 한 벌(색 변형 4개, 동작 7개)을 만든다.
+부위·팔레트 분리, 나머지 동작, 예산 검사(`check.mjs`)는 005 tasks에서 더한다. `TEST_POSE=1`이면 관절 시험 자세 동작을 더 넣는다.
