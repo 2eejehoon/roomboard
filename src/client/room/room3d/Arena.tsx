@@ -1,49 +1,41 @@
-// 004 T024: the arena island (FR-014, FR-016): blocks as one instanced mesh per kind with fixed colliders to walk on, the exit
+// 004 T024: the arena island (FR-014, FR-016): blocks as one instanced mesh per kind (007 R3) with fixed colliders to walk on, the exit
 // cell and the edge drawn in LOOKS.arena colours. The room's entrance cell is drawn by Entrance.
 import { CuboidCollider, RigidBody } from '@react-three/rapier';
-import { memo, useLayoutEffect, useMemo, useRef } from 'react';
-import { Matrix4, type InstancedMesh } from 'three';
-import { buildGrid, cellKey, makeArena, worldOf, type Block, type BlockKind, type Cell } from '../../../core/brawl/arena.ts';
+import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { buildGrid, cellKey, makeArena, worldOf, type Cell, type Grid } from '../../../core/brawl/arena.ts';
 import { TUNING } from '../../../core/brawl/tuning.ts';
 import type { Vec3 } from '../../../core/themes.ts';
+import { BLOCK_KINDS } from '../../brawl/input.ts';
 import { LOOKS } from '../../brawl/looks.ts';
+import { blockMeshes, updateBlocks } from './map/blocks.ts';
 import type { BrawlState } from '../../brawl/store.ts';
 
 export const ARENA = makeArena(TUNING);
 const S = ARENA.cellSize;
 const centre = (cell: Cell): Vec3 => worldOf(ARENA, cell).map((v) => v + S / 2) as Vec3;
 
-function Blocks({ kind, blocks }: { kind: BlockKind; blocks: Block[] }) {
-  const mesh = useRef<InstancedMesh>(null);
+function Blocks({ grid }: { grid: Grid }) {
+  const [parts] = useState(() => blockMeshes(ARENA.size[0] * ARENA.size[1] * ARENA.size[2]));
+  const shown = useRef<Grid>(new Map());
   useLayoutEffect(() => {
-    const m = new Matrix4();
-    blocks.forEach((b, i) => mesh.current?.setMatrixAt(i, m.makeTranslation(...centre(b.cell))));
-    if (mesh.current) mesh.current.instanceMatrix.needsUpdate = true;
-  }, [blocks]);
-  return (
-    <instancedMesh key={blocks.length} ref={mesh} args={[undefined, undefined, blocks.length]} receiveShadow castShadow>
-      <boxGeometry args={[S, S, S]} />
-      <meshStandardMaterial color={LOOKS.blocks[kind].color} />
-    </instancedMesh>
-  );
+    updateBlocks(parts, shown.current, grid, (cell) => centre(cell));
+    shown.current = grid;
+  }, [grid, parts]);
+  return BLOCK_KINDS.map((k) => <primitive key={k} object={parts[k].mesh} />);
 }
 
 // memo: Scene re-renders on every peer move; 576 block colliders must not re-render with it (us1-move T046 long-frame check).
 export const Arena = memo(function Arena({ diff }: { diff: BrawlState['blocks'] }) {
-  const blocks = useMemo(
-    () => [...buildGrid(ARENA, new Map(diff.map(([cell, kind, hp]) => [cellKey(cell), kind ? { cell, kind, hp } : null]))).values()],
-    [diff],
-  );
+  const grid = useMemo(() => buildGrid(ARENA, new Map(diff.map(([cell, kind, hp]) => [cellKey(cell), kind ? { cell, kind, hp } : null]))), [diff]);
   const [x0, , z0] = ARENA.origin;
   const [w, , d] = ARENA.size.map((n) => n * S);
   const top = ARENA.origin[1] + S;
   const exit = centre(ARENA.exit);
   return (
     <group>
-      <Blocks kind="stone" blocks={blocks.filter((b) => b.kind === 'stone')} />
-      <Blocks kind="dirt" blocks={blocks.filter((b) => b.kind === 'dirt')} />
+      <Blocks grid={grid} />
       <RigidBody type="fixed" colliders={false}>
-        {blocks.map((b) => (
+        {[...grid.values()].map((b) => (
           <CuboidCollider key={cellKey(b.cell)} args={[S / 2, S / 2, S / 2]} position={centre(b.cell)} />
         ))}
       </RigidBody>

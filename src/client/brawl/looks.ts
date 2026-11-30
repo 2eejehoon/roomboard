@@ -1,7 +1,12 @@
 // What the brawl looks like (FR-030a, data-model.md "LOOKS"): screens read colours, models and timings of looks only here.
 // Changing these changes no judgement, tuning or unit test.
 export const LOOKS = {
-  blocks: { dirt: { color: '#8b5e3c' }, stone: { color: '#9a9ea6' } },
+  // 007 FR-008·009: color is also the 2D side view's; shape and the atlas tiles (tile + stage) are the 3D block's. stages: one
+  // look per durability step, at most the kind's hp (stageOf).
+  blocks: {
+    dirt: { color: '#8b5e3c', shape: 'round', tile: 0, stages: 1 },
+    stone: { color: '#9a9ea6', shape: 'chamfer', tile: 1, stages: 4 },
+  },
   arena: { boundary: '#f2c14e', exit: '#3fb68b', entrance: '#4a90d9' },
   flight: { catchUpMs: 150 },
   swing: { color: '#fff4c2', size: 0.25, durationMs: 120 },
