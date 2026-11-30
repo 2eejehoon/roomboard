@@ -35,5 +35,5 @@ R1 기준선 표와 같은 열로 나온다. 20명 줄은 `real.mjs`(`SPREAD=1 B
 ## 5. 인테리어 생성(005 스타일 확정 뒤)
 
 ```bash
-pip install bpy==5.2.5 && python scripts/map/build.py   # public/assets/models/*.glb 다시 만듦
+pip install bpy==<005 plan의 고정 버전> && python scripts/map/build.py   # public/assets/models/*.glb 다시 만듦
 ```
