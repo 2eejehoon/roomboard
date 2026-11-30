@@ -61,6 +61,7 @@ export const ko = {
   'room2d.anim.walk': '걷는 중',
   'room2d.anim.run': '달리는 중',
   'room2d.anim.jump': '점프',
+  'room2d.anim.crouch': '앉음',
   'room2d.joined': '{nickname} 님이 들어왔어요',
   'room2d.left': '{nickname} 님이 나갔어요',
   'zone.entrance': '입구 근처',

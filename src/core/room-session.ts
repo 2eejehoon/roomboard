@@ -15,7 +15,7 @@ const ARENA = makeArena(TUNING);
 const FALL = { min: [-Infinity, ARENA.koY, -Infinity] as Vec3, max: [Infinity, ARENA.bounds.max[1], Infinity] as Vec3 };
 
 export type RoomInfo = Extract<ServerMessage, { t: 'welcome' }>['room'];
-export type Pose = { p: Vec3; r: number; a: 'idle' | 'walk' | 'run' | 'jump' };
+export type Pose = { p: Vec3; r: number; a: 'idle' | 'walk' | 'run' | 'jump' | 'crouch' };
 // data-model.md "Participant": the socket attachment. Never holds the device key.
 // fighter: set while in the 004 arena (data-model "Fighter", kept in the attachment, R6).
 export type Participant = { peerId: string; nickname: string; avatarId: string; channel: number; pose: Pose; lastMoveAt: number; fighter?: Fighter };

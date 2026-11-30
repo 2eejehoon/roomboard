@@ -13,7 +13,7 @@ function store(me: [number, number, number]) {
   const s = new RoomStore();
   s.apply({
     t: 'welcome',
-    v: 2,
+    v: 3,
     you: { peerId: 'me', nickname: '느긋한 수달', avatarId: 'char-03' },
     channel: 1,
     room,
@@ -22,7 +22,7 @@ function store(me: [number, number, number]) {
       { peerId: 'c', nickname: '조용한 곰', avatarId: 'char-02', p: [33.5, 1, 7.5], r: 0, a: 'idle' },
     ],
     spawn: [0, 0, 4],
-    arena: { blocks: [], fighters: [{ peerId: 'a', damage: 7, launch: null, stocks: null }], match: null },
+    arena: { blocks: [], fighters: [{ peerId: 'a', damage: 7, launch: null, stocks: null, gauge: 0 }], match: null },
     at: 0,
   }, 0);
   s.moveSelf(me, Math.PI / 2, 'idle');
@@ -69,11 +69,13 @@ describe('Room2D brawl (FR-033)', () => {
       t: 'swing',
       peerId: 'me',
       k: 'jab',
+      move: 'jab1',
       step: 1,
       at: 100,
       hitstopMs: 35,
       readyAt: 485,
-      hits: [{ peerId: 'a', damage: 10, guarded: false, hitstopMs: 35, launch: { t: 135, p: [31.5, 1, 4.5], v: [0.78, 0, 0], s: 1.3, cause: 'hit' } }],
+      gauge: 0,
+      hits: [{ peerId: 'a', damage: 10, guarded: false, hitstopMs: 35, height: 'high', stunMs: 52, real: 1, gauge: 0, launch: { t: 135, p: [31.5, 1, 4.5], v: [0.78, 0, 0], s: 1.3, cause: 'hit' } }],
     }, 200);
     s.apply({ t: 'knocked_out', peerId: 'a', respawnAt: 3300, stocks: null, out: false, at: 300 }, 400);
     expect(text(render(s))).toMatch(/느긋한 수달 님이 용감한 여우 님을 쳤어요 \(10%\).*용감한 여우 님이 떨어졌어요/);

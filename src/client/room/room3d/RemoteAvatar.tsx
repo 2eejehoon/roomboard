@@ -15,7 +15,8 @@ import { LOOKS } from '../../brawl/looks.ts';
 import { flightOf, type BrawlState } from '../../brawl/store.ts';
 import type { Peer } from '../../state/room-store.ts';
 
-const CLIPS: Record<Pose['a'], string> = { idle: 'Idle', walk: 'Walk', run: 'Run', jump: 'Jump' };
+// shortcut: crouch (006 move.a) stands idle until the crouch look of 006 US4 lands.
+const CLIPS: Record<Pose['a'], string> = { idle: 'Idle', walk: 'Walk', run: 'Run', jump: 'Jump', crouch: 'Idle' };
 const AVATAR_SCALE = 0.5; // the Quaternius characters are 3.3 units tall; this makes them about 1.65 m
 const MOVE_INTERVAL_MS = 200; // the sender's throttle (room-socket.ts), so one pose blends into the next just as it arrives
 
