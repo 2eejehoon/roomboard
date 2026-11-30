@@ -38,11 +38,17 @@ function recordSockets() {
       if (!String(url).includes('/ws')) return; // Vite's HMR socket
       log.push(`${at()} new`);
       this.addEventListener('open', () => log.push(`${at()} open`));
-      this.addEventListener('message', (e) => String(e.data).includes('"t":"welcome"') && log.push(`${at()} welcome`));
+      this.addEventListener('message', (e) => {
+        const d = String(e.data);
+        if (d.includes('"t":"welcome"')) log.push(`${at()} welcome`);
+        // us3 "a 3D key places too" (failed in CI on PR #113 and #120): what the server answered about blocks and my place.
+        else if (/"t":"(block|correction)"/.test(d)) log.push(`${at()} got ${d.slice(0, 120)}`);
+      });
       this.addEventListener('close', (e) => log.push(`${at()} close ${e.code} after ${this.moves} moves`));
     }
     send(data: Parameters<WebSocket['send']>[0]) {
       if (typeof data === 'string' && data.startsWith('{"t":"move"')) this.moves++;
+      else if (typeof data === 'string' && data.startsWith('{"t":"block"')) log.push(`${at()} sent ${data}`);
       super.send(data);
     }
   };

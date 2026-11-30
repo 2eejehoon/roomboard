@@ -2,7 +2,7 @@
 // the admin's arena reset takes the built blocks away.
 import { expect, type Page } from '@playwright/test';
 import { ko } from '../../src/client/i18n/ko.ts';
-import { createRoom, enter, move, newPage, test, withoutWebGL } from './helpers.ts';
+import { createRoom, enter, move, newPage, socketLog, state, test, withoutWebGL } from './helpers.ts';
 
 type Diff = [number[], string | null, number][];
 const blocks = (page: Page) => page.evaluate(() => (window as unknown as { __roomboard: { state(): { brawl: { blocks: Diff } } } }).__roomboard.state().brawl.blocks);
@@ -53,7 +53,13 @@ test('US3: 2D buttons place and break, dirt in one hit and stone in four, the sa
   await a.keyboard.down('KeyF');
   await a.waitForTimeout(300);
   await a.keyboard.up('KeyF');
-  await expect.poll(async () => (await blocks(b)).length).toBe(before + 1);
+  // Failed in CI twice (PR #113, #120) and not locally: say where the 3D page stood and what its socket sent and got.
+  await expect
+    .poll(async () => (await blocks(b)).length)
+    .toBe(before + 1)
+    .catch(async (e: Error) => {
+      throw new Error(`${e.message}\n3D page: ${JSON.stringify((await state(a)).you)}\nsocket: ${await socketLog(a)}`);
+    });
 });
 
 test('US3 (FR-040): the admin resets the arena of a reported room and the built block goes away', async ({ browser }) => {
