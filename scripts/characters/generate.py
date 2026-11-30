@@ -1,0 +1,557 @@
+# 005 hero character (route 1: scripted, as polished as we can). Run: bpyenv/bin/python hero.py <out.glb> [variant]
+# Body and hair are signed distance fields (smooth unions of round cones and ellipsoids) meshed with marching cubes, so the
+# surface is one seamless piece; the body is skinned with automatic weights to a 22-bone rig; eyes have eyeballs, irises,
+# lids with a blink shape key; ambient occlusion is baked into vertex colours. Blender Z-up, front -Y, metres (x2 at export).
+import bpy, bmesh, math, os, sys
+import numpy as np
+from mathutils import Vector, Matrix, Quaternion, Euler
+from skimage.measure import marching_cubes
+
+OUT = sys.argv[1]
+VARIANT = int(sys.argv[2]) if len(sys.argv) > 2 else 0
+UNITS = 2.0
+TARGET_BODY_TRIS = int(os.environ.get('BODY_TRIS', 5200))
+TARGET_HAIR_TRIS = int(os.environ.get('HAIR_TRIS', 1400))
+
+def hexc(h):
+    h = h.lstrip('#'); return np.array([int(h[i:i+2], 16) / 255 for i in (0, 2, 4)])
+PALETTES = [
+    dict(skin='#f3cfb3', hair='#3b2a4a', top='#e8574a', top2='#2f2f3d', bottom='#2f3a56', glove='#f4efe6', shoe='#f4efe6', sole='#e8574a', eye='#3e8fd6'),
+    dict(skin='#c98d66', hair='#1d1a22', top='#2fb38a', top2='#f2c14e', bottom='#3a3540', glove='#f2c14e', shoe='#2b2b33', sole='#f2c14e', eye='#7a4b2a'),
+    dict(skin='#ffe2cc', hair='#f0b84a', top='#4a7fe0', top2='#ffffff', bottom='#e9e4da', glove='#ff8a5c', shoe='#ffffff', sole='#4a7fe0', eye='#3aa36b'),
+    dict(skin='#8d5a3b', hair='#ece6dc', top='#8a5cd6', top2='#ffd166', bottom='#26303f', glove='#ffd166', shoe='#8a5cd6', sole='#ffffff', eye='#c0503a'),
+]
+PAL = {k: hexc(v) for k, v in PALETTES[VARIANT % 4].items()}
+PAL.update(white=hexc('#fbfaf7'), ink=hexc('#141019'), mouth=hexc('#7a2f36'), lash=hexc('#1b1622'))
+PAL['irisdark'] = PAL['eye'] * 0.45
+
+# ---------------------------------------------------------------- proportions (3.3 heads, 1.55 m)
+Z = dict(ankle=0.08, knee=0.36, hip=0.66, waist=0.79, chest=0.93, shoulder=1.005, neck=1.06, chin=1.115, head=1.315, top=1.55)
+SH = np.array([0.155, 0.0, Z['shoulder']])
+ARM_DOWN = math.radians(52)  # A-pose, arms 52 deg below horizontal (clear of the torso for clean weights)
+def arm_pt(side, dist):
+    d = np.array([math.cos(ARM_DOWN) * side, 0.0, -math.sin(ARM_DOWN)])
+    return SH * np.array([side, 1, 1]) + d * dist
+UA, FA, HL = 0.215, 0.195, 0.085  # upper arm, forearm, hand lengths
+HIPX = 0.085
+
+# ---------------------------------------------------------------- SDF primitives (numpy, p: (N,3))
+def sd_round_cone(p, a, b, ra, rb):
+    a, b = np.asarray(a, float), np.asarray(b, float); ba = b - a; L2 = ba @ ba
+    t = np.clip(((p - a) @ ba) / L2, 0, 1)
+    return np.linalg.norm(p - (a + t[:, None] * ba), axis=1) - (ra + t * (rb - ra))
+def sd_ellipsoid(p, c, r, rot=None):
+    q = p - np.asarray(c, float)
+    if rot is not None: q = q @ np.asarray(rot).T
+    r = np.asarray(r, float); k0 = np.linalg.norm(q / r, axis=1); k1 = np.linalg.norm(q / (r * r), axis=1)
+    return k0 * (k0 - 1) / np.maximum(k1, 1e-9)
+def sd_box(p, c, half, rr):
+    q = np.abs(p - np.asarray(c, float)) - (np.asarray(half, float) - rr)
+    return np.linalg.norm(np.maximum(q, 0), axis=1) + np.minimum(np.max(q, axis=1), 0) - rr
+def smin(a, b, k):
+    h = np.clip(0.5 + 0.5 * (b - a) / k, 0, 1); return b * (1 - h) + a * h - k * h * (1 - h)
+def smax(a, b, k): return -smin(-a, -b, k)
+def rot_x(deg):
+    t = math.radians(deg); c, s = math.cos(t), math.sin(t); return np.array([[1, 0, 0], [0, c, -s], [0, s, c]])
+
+# Each primitive: (group, fn(p) -> d). Groups drive colour regions and the smooth-union blend width.
+def body_prims():
+    P = []
+    add = lambda g, f: P.append((g, f))
+    # head: skull, cheeks/jaw, nose, ears; neck
+    add('head', lambda p: sd_ellipsoid(p, (0, 0.005, Z['head']), (0.168, 0.162, 0.185)))
+    add('head', lambda p: sd_ellipsoid(p, (0, -0.03, Z['head'] - 0.085), (0.132, 0.118, 0.088)))
+    for s in (1, -1):
+        add('head', lambda p, s=s: sd_ellipsoid(p, (s * 0.075, -0.098, Z['head'] - 0.07), (0.06, 0.05, 0.05)))  # cheeks
+    add('head', lambda p: sd_ellipsoid(p, (0, -0.16, Z['head'] - 0.055), (0.013, 0.016, 0.017)))
+    for s in (1, -1):
+        add('head', lambda p, s=s: sd_ellipsoid(p, (s * 0.163, 0.01, Z['head'] - 0.03), (0.022, 0.034, 0.046)))
+    add('neck', lambda p: sd_round_cone(p, (0, 0.012, Z['neck'] - 0.03), (0, 0.0, Z['chin'] + 0.05), 0.07, 0.062))
+    add('torso', lambda p: sd_ellipsoid(p, (0, 0.02, Z['shoulder'] + 0.005), (0.12, 0.07, 0.05)))  # trapezius
+    # torso: chest (with a bit of pectoral width), belly, pelvis; deltoids
+    add('torso', lambda p: sd_ellipsoid(p, (0, 0.0, Z['chest']), (0.155, 0.1, 0.12)))
+    add('torso', lambda p: sd_ellipsoid(p, (0, 0.005, Z['waist']), (0.122, 0.088, 0.1)))
+    add('pelvis', lambda p: sd_ellipsoid(p, (0, 0.005, Z['hip'] + 0.025), (0.135, 0.096, 0.085)))
+    for s in (1, -1):
+        add('torso', lambda p, s=s: sd_ellipsoid(p, (s * 0.148, 0.0, Z['shoulder'] - 0.01), (0.058, 0.06, 0.055)))
+        # arms
+        a0, a1, a2, a3 = arm_pt(s, 0.0), arm_pt(s, UA), arm_pt(s, UA + FA), arm_pt(s, UA + FA + HL)
+        add(f'uarm{s}', lambda p, a0=a0, a1=a1: sd_round_cone(p, a0, a1, 0.05, 0.04))
+        add(f'farm{s}', lambda p, a1=a1, a2=a2: sd_round_cone(p, a1, a2, 0.041, 0.034))
+        # wrapped fist: a rounded block with a thumb ridge
+        hc = (a2 + a3) / 2
+        add(f'hand{s}', lambda p, hc=hc: sd_box(p, hc, (0.049, 0.044, 0.056), 0.032))
+        add(f'hand{s}', lambda p, a2=a2, s=s: sd_round_cone(p, a2 + np.array([0, -0.03, -0.01]), a2 + np.array([0, -0.045, -0.055]), 0.017, 0.015))
+        # legs
+        h, k, an = np.array([s * HIPX, 0.0, Z['hip']]), np.array([s * 0.088, -0.008, Z['knee']]), np.array([s * 0.09, 0.005, Z['ankle']])
+        add(f'thigh{s}', lambda p, h=h, k=k: sd_round_cone(p, h, k, 0.078, 0.056))
+        add(f'shin{s}', lambda p, k=k, an=an: sd_round_cone(p, k, an, 0.054, 0.038))
+        add(f'shin{s}', lambda p, k=k: sd_ellipsoid(p, k + np.array([0, 0.03, -0.09]), (0.045, 0.045, 0.08)))  # calf
+        # chunky sneaker: toe box, heel, sole
+        f0 = np.array([s * 0.09, 0.0, 0.0]); S_ = 1.22
+        add(f'foot{s}', lambda p, f0=f0, S_=S_: sd_ellipsoid(p, f0 + np.array([0, -0.06, 0.05]) * S_, np.array((0.052, 0.085, 0.045)) * S_))
+        add(f'foot{s}', lambda p, f0=f0, S_=S_: sd_ellipsoid(p, f0 + np.array([0, 0.035, 0.06]) * S_, np.array((0.048, 0.055, 0.05)) * S_))
+        add(f'foot{s}', lambda p, f0=f0, S_=S_: sd_box(p, f0 + np.array([0, -0.025, 0.02]), np.array((0.058, 0.13, 0.02)) * S_, 0.018))
+    return P
+
+BLEND = dict(head=0.035, neck=0.05, torso=0.06, pelvis=0.06)
+def blend_k(g):
+    for k, v in BLEND.items():
+        if g.startswith(k): return v
+    if g.startswith('hand') or g.startswith('foot'): return 0.02
+    return 0.035
+
+def eye_socket(p):  # carve shallow sockets so the eyeballs sit in the face
+    d = None
+    for s in (1, -1):
+        e = sd_ellipsoid(p, (s * 0.064, -0.128, Z['head'] - 0.012), (0.04, 0.026, 0.05))
+        d = e if d is None else np.minimum(d, e)
+    return d
+
+def field_body(p, keep=False):
+    prims = body_prims()
+    d = None; dist = []
+    for g, f in prims:
+        di = f(p)
+        if keep: dist.append(di)
+        d = di if d is None else smin(d, di, blend_k(g))
+    d = smax(d, -eye_socket(p), 0.012)
+    return d, prims, (np.stack(dist, 1) if keep else None)
+
+# hair: a cap over the skull, cut above the brow line, with swept spikes and a fringe
+def hair_prims():
+    H = Z['head']; P = []
+    P.append(None)  # the cap is built in field_hair
+    spikes = [  # root, tip, root radius
+        ((0.0, 0.0, H + 0.17), (0.0, 0.16, H + 0.24), 0.07), ((0.09, 0.02, H + 0.15), (0.16, 0.15, H + 0.18), 0.06),
+        ((-0.09, 0.02, H + 0.15), (-0.16, 0.15, H + 0.18), 0.06), ((0.05, 0.09, H + 0.1), (0.08, 0.23, H + 0.06), 0.06),
+        ((-0.05, 0.09, H + 0.1), (-0.08, 0.23, H + 0.06), 0.06), ((0.13, 0.06, H + 0.04), (0.21, 0.13, H - 0.04), 0.05),
+        ((-0.13, 0.06, H + 0.04), (-0.21, 0.13, H - 0.04), 0.05), ((0.0, 0.11, H + 0.0), (0.0, 0.2, H - 0.11), 0.06),
+        ((0.06, -0.06, H + 0.16), (0.1, -0.02, H + 0.27), 0.05),  # a cowlick up front
+        # fringe locks over the forehead
+        ((-0.07, -0.1, H + 0.12), (-0.11, -0.19, H + 0.03), 0.042), ((0.0, -0.11, H + 0.13), (0.02, -0.2, H + 0.04), 0.04),
+        ((0.08, -0.1, H + 0.12), (0.13, -0.18, H + 0.04), 0.04),
+        # sideburns
+        ((0.15, -0.06, H + 0.02), (0.155, -0.075, H - 0.07), 0.025), ((-0.15, -0.06, H + 0.02), (-0.155, -0.075, H - 0.07), 0.025),
+    ]
+    for a, b, r in spikes:
+        a, b = np.array(a), np.array(b); b = a + (b - a) * 1.25
+        P.append(lambda p, a=a, b=b, r=r: sd_round_cone(p, a, b, r * 1.2, 0.005))
+    return P
+
+HAIR_C = np.array([0, 0.025, Z['head'] + 0.04])
+RCAP = np.array([0.176, 0.174, 0.182])
+def on_scalp(theta, phi, lift=0.0):
+    n = np.array([math.sin(theta) * math.sin(phi), -math.sin(theta) * math.cos(phi), math.cos(theta)])
+    return HAIR_C + n * (RCAP * 1.04 + lift)
+def hair_locks():
+    L = []
+    def lock(t0, p0, t1, p1, r0, lift, rise=0.0):
+        # a lock lying on the scalp from (t0, p0) to (t1, p1); its tip lifts off by `lift` (a flick)
+        pts = [on_scalp(t0 + (t1 - t0) * t, p0 + (p1 - p0) * t, lift * t ** 2 + rise * math.sin(math.pi * t)) for t in (0, 0.35, 0.7, 1.0)]
+        rs = [r0, r0 * 0.95, r0 * 0.7, 0.005]
+        for i in range(3): L.append((pts[i], pts[i + 1], rs[i], rs[i + 1]))
+    PI = math.pi
+    # top to back, fanned, tips flicking out at the nape
+    for i, ph in enumerate(np.linspace(-0.9, 0.9, 7)):
+        lock(0.25, PI + ph * 0.4, 1.95 + 0.12 * (i % 2), PI + ph * 1.1, 0.052, 0.05 + 0.02 * (i % 3), 0.012)
+    # sides: over and behind the ears
+    for sx in (1, -1):
+        lock(0.6, sx * 1.1, 1.75, sx * 1.55, 0.045, 0.03, 0.01)
+        lock(0.7, sx * 1.6, 1.85, sx * 2.0, 0.045, 0.04, 0.01)
+        lock(0.5, sx * 2.1, 1.8, sx * 2.5, 0.05, 0.05, 0.012)
+    # fringe: swept to the side, tips on the forehead
+    for i, (ph, t1) in enumerate(((-0.78, 1.38), (-0.5, 1.52), (-0.2, 1.44), (0.1, 1.56), (0.4, 1.42), (0.7, 1.5))):
+        lock(0.3, ph * 0.45 - 0.35, t1, ph + 0.28, 0.032, 0.018, 0.022)
+    # crown spikes: the silhouette signature, up and back
+    for ph, t1, lf in ((-0.4, 0.95, 0.15), (0.35, 0.9, 0.16), (0.0, 1.15, 0.12), (-0.9, 1.2, 0.1), (0.85, 1.15, 0.1)):
+        lock(0.1, PI + ph, t1, PI + ph * 1.4, 0.05, lf, 0.025)
+    return L
+
+def field_hair(p):
+    H = Z['head']
+    cap = sd_ellipsoid(p, HAIR_C, (0.178, 0.176, 0.184))
+    hairline = (H + 0.075 - p[:, 2]) - 1.3 * np.clip(p[:, 1] + 0.02, 0, None)
+    d = smax(cap, hairline, 0.03)
+    for a, b, ra, rb in hair_locks():
+        d = smin(d, sd_round_cone(p, a, b, ra, rb), 0.008)
+    return d
+
+def mesh_from_field(fn, lo, hi, step):
+    xs, ys, zs = (np.arange(lo[i], hi[i], step) for i in range(3))
+    G = np.stack(np.meshgrid(xs, ys, zs, indexing='ij'), -1).reshape(-1, 3)
+    out = fn(G); d = out[0] if isinstance(out, tuple) else out
+    vol = d.reshape(len(xs), len(ys), len(zs))
+    v, f, n, _ = marching_cubes(vol, 0.0, spacing=(step, step, step))
+    return v + np.array(lo), f
+
+# ---------------------------------------------------------------- build
+bpy.ops.wm.read_factory_settings(use_empty=True)
+scene = bpy.context.scene
+col = scene.collection
+
+def to_object(name, v, f):
+    me = bpy.data.meshes.new(name); me.from_pydata(v.tolist(), [], f[:, ::-1].tolist()); me.update()
+    o = bpy.data.objects.new(name, me); col.objects.link(o)
+    bm = bmesh.new(); bm.from_mesh(me); bmesh.ops.recalc_face_normals(bm, faces=bm.faces); bm.to_mesh(me); bm.free()
+    return o
+
+def select_only(o):
+    bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); bpy.context.view_layer.objects.active = o
+
+def decimate(o, target):
+    tris = sum(len(p.vertices) - 2 for p in o.data.polygons)
+    select_only(o)
+    m = o.modifiers.new('dec', 'DECIMATE'); m.ratio = min(1.0, target / max(tris, 1)); m.use_collapse_triangulate = True
+    bpy.ops.object.modifier_apply(modifier='dec')
+    m = o.modifiers.new('cs', 'CORRECTIVE_SMOOTH'); m.iterations = 4; m.smooth_type = 'LENGTH_WEIGHTED'; m.use_only_smooth = True
+    bpy.ops.object.modifier_apply(modifier='cs')
+
+# body
+bv, bf = mesh_from_field(field_body, (-0.52, -0.25, -0.01), (0.52, 0.2, 1.42), 0.006)
+body = to_object('Body', bv, bf)
+decimate(body, TARGET_BODY_TRIS)
+
+# hems: cut the surface with exact planes first, so every colour edge is a clean line, then colour each face by its side of the cut
+def unit(v): v = np.asarray(v, float); return v / np.linalg.norm(v)
+CUTS = {}
+for s_ in (1, -1):
+    ad = unit(arm_pt(s_, 1) - arm_pt(s_, 0))
+    CUTS[f'sleeve{s_}'] = (('uarm',), arm_pt(s_, 0.12), ad, s_)
+    CUTS[f'wrap{s_}'] = (('farm',), arm_pt(s_, UA + FA - 0.055), ad, s_)
+    th0, th1 = np.array([s_ * HIPX, 0, Z['hip']]), np.array([s_ * 0.088, -0.008, Z['knee']])
+    CUTS[f'hem{s_}'] = (('thigh',), th1 + unit(th0 - th1) * 0.11, unit(th1 - th0), s_)
+    CUTS[f'sock{s_}'] = (('shin',), np.array([s_ * 0.09, 0, Z['ankle'] + 0.06]), np.array([0, 0, 1.0]), s_)
+    CUTS[f'shoe{s_}'] = (('shin', 'foot'), np.array([s_ * 0.09, 0, Z['ankle'] + 0.012]), unit([0, -0.35, 1.0]), s_)
+    CUTS[f'sole{s_}'] = (('foot',), np.array([s_ * 0.09, 0, 0.038]), np.array([0, 0, 1.0]), s_)
+CUTS['waist'] = (('pelvis', 'torso'), np.array([0, 0, Z['waist'] - 0.035]), np.array([0, 0, 1.0]), 0)
+CUTS['collar'] = (('torso', 'neck'), np.array([0, 0, Z['neck'] - 0.012]), unit([0, -0.35, 1.0]), 0)
+CUTS['zipL'] = (('torso',), np.array([0.013, 0, 0]), np.array([1.0, 0, 0]), 0)
+CUTS['zipR'] = (('torso',), np.array([-0.013, 0, 0]), np.array([1.0, 0, 0]), 0)
+def side_of(c, key): _, pt, n, _ = CUTS[key]; return float((np.asarray(c) - pt) @ n)
+def nearest_groups(me):
+    cs = np.array([p.center[:] for p in me.polygons]); _, prims, D = field_body(cs, keep=True)
+    return cs, [prims[i][0] for i in np.argmin(D, 1)]
+me = body.data
+for key, (prefixes, pt, n, sx) in CUTS.items():
+    cs, groups = nearest_groups(me)
+    bm = bmesh.new(); bm.from_mesh(me); bm.faces.ensure_lookup_table()
+    def ok(g, c):
+        if key in ('collar', 'waist'): return c[2] > Z['hip'] - 0.05 and abs(c[0]) < 0.22  # whole torso band: no stepped edge between groups
+        if not any(g.startswith(pf) for pf in prefixes): return False
+        if sx and not (g.endswith(str(sx)) or (g in ('torso', 'pelvis'))): return False
+        if key.startswith('zip') and not (c[1] < -0.06 and c[2] > Z['waist'] - 0.05): return False
+        return True
+    faces = [bm.faces[i] for i, (g, c) in enumerate(zip(groups, cs)) if ok(g, c)]
+    geom = list({e for f in faces for e in f.edges}) + faces + list({v for f in faces for v in f.verts})
+    bmesh.ops.bisect_plane(bm, geom=geom, plane_co=Vector(pt.tolist()), plane_no=Vector(n.tolist()), dist=0.0005)
+    bmesh.ops.triangulate(bm, faces=bm.faces[:])
+    bm.to_mesh(me); bm.free()
+centers, nearest = nearest_groups(me)
+def region(g, c):
+    x, y, z = c; s_ = 1 if x > 0 else -1
+    if g == 'head': return 'skin'
+    if g != 'pelvis' and abs(x) < 0.135 and side_of(c, 'collar') > 0: return 'skin'
+    if g == 'neck': return 'skin' if side_of(c, 'collar') > 0 else 'top'
+    if g in ('torso', 'pelvis'):
+        if side_of(c, 'collar') > 0: return 'skin'
+        if side_of(c, 'waist') < 0: return 'bottom'
+        if side_of(c, 'zipL') < 0 and side_of(c, 'zipR') > 0 and y < -0.06 and z > Z['waist'] - 0.05: return 'top2'
+        return 'top'
+    if g.startswith('uarm'): return 'top' if side_of(c, f'sleeve{s_}') < 0 else 'skin'
+    if g.startswith('farm'): return 'glove' if side_of(c, f'wrap{s_}') > 0 else 'skin'
+    if g.startswith('hand'): return 'glove'
+    if g.startswith('thigh'): return 'bottom' if side_of(c, f'hem{s_}') < 0 else 'skin'
+    if g.startswith('shin') or g.startswith('foot'):
+        if side_of(c, f'sole{s_}') < 0: return 'sole'
+        if side_of(c, f'shoe{s_}') < 0: return 'shoe'
+        return 'top2' if side_of(c, f'sock{s_}') < 0 else 'skin'
+    return 'skin'
+regions = [region(g, c) for g, c in zip(nearest, centers)]
+# cloth sits a few millimetres proud of the skin, so hems read as an edge
+bm = bmesh.new(); bm.from_mesh(me); bm.faces.ensure_lookup_table(); bm.verts.ensure_lookup_table()
+push = np.zeros(len(bm.verts))
+for fi, r in enumerate(regions):
+    if r in ('top', 'bottom', 'glove'):
+        for v in bm.faces[fi].verts: push[v.index] = 0.004
+for v in bm.verts: v.co += v.normal * push[v.index]
+bm.to_mesh(me); bm.free()
+
+def paint(o, face_regions, shade=None):
+    m = o.data
+    attr = m.color_attributes.new('Col', 'FLOAT_COLOR', 'CORNER')
+    for fi, poly in enumerate(m.polygons):
+        c = PAL[face_regions[fi]] if isinstance(face_regions, list) else PAL[face_regions]
+        for li in poly.loop_indices:
+            attr.data[li].color = (*c, 1.0)
+paint(body, regions)
+def blush(o):
+    m = o.data; col = m.color_attributes['Col']; pink = hexc('#ff8f8f')
+    for s_ in (1, -1):
+        cc = np.array([s_ * 0.078, -0.135, Z['head'] - 0.068])
+        for poly in m.polygons:
+            if regions[poly.index] != 'skin': continue
+            for li in poly.loop_indices:
+                v = np.array(m.vertices[m.loops[li].vertex_index].co[:]); w = max(0.0, 1 - np.linalg.norm((v - cc) / np.array([0.035, 0.03, 0.022]))) ** 1.5 * 0.5
+                if w > 0:
+                    c = np.array(col.data[li].color[:3]); col.data[li].color = (*(c * (1 - w) + pink * w), 1.0)
+blush(body)
+
+# hair
+hv, hf = mesh_from_field(field_hair, (-0.34, -0.34, Z['head'] - 0.3), (0.34, 0.42, Z['top'] + 0.16), 0.004)
+hair = to_object('Hair', hv, hf)
+decimate(hair, TARGET_HAIR_TRIS)
+paint(hair, 'hair')
+def shade_hair(o):
+    m = o.data; col = m.color_attributes['Col']
+    for poly in m.polygons:
+        for li in poly.loop_indices:
+            v = m.vertices[m.loops[li].vertex_index]; c = PAL['hair'].copy()
+            dz = v.co.z - (Z['head'] + 0.115); band = max(0.0, 1 - abs(dz) / 0.022) * max(0.0, -v.normal.y * 0.6 + v.normal.z * 0.4)
+            depth = np.linalg.norm(np.array(v.co[:]) - HAIR_C) / 0.24   # inner surfaces darker, tips lighter
+            c = c * (0.78 + 0.3 * min(depth, 1.0)) + band * 0.45 * (1 - c)
+            col.data[li].color = (*np.clip(c, 0, 1), 1.0)
+shade_hair(hair)
+
+# eyes: eyeball (white), iris (colour), pupil (ink), highlight; brows; upper lid with lash line; mouth
+parts = []
+def prim_sphere(name, loc, r, scale, colr, seg=16, rings=10, rot=(0, 0, 0)):
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=seg, ring_count=rings, radius=r, location=loc, rotation=rot)
+    o = bpy.context.object; o.name = name; o.scale = scale
+    bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
+    if FRONT_ONLY:  # the back half is inside the head
+        bm = bmesh.new(); bm.from_mesh(o.data); bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.co.y > 1e-4], context='VERTS'); bm.to_mesh(o.data); bm.free()
+    paint(o, colr); parts.append(o); return o
+FRONT_ONLY = False
+EZ = Z['head'] - 0.012
+FRONT_ONLY = True
+def mark(o, group): g = o.vertex_groups.new(name=group); g.add(list(range(len(o.data.vertices))), 1.0, 'REPLACE')
+for s in (1, -1):
+    ex = s * 0.064
+    eye = []
+    eye.append(prim_sphere(f'white{s}', (ex, -0.1440, EZ), 1.0, (0.036, 0.012, 0.046), 'white', seg=16, rings=10))
+    eye.append(prim_sphere(f'irisrim{s}', (ex - s * 0.003, -0.1515, EZ - 0.004), 1.0, (0.0285, 0.006, 0.0365), 'irisdark', seg=14, rings=8))
+    eye.append(prim_sphere(f'iris{s}', (ex - s * 0.003, -0.1525, EZ - 0.006), 1.0, (0.0235, 0.006, 0.030), 'eye', seg=14, rings=8))
+    eye.append(prim_sphere(f'pupil{s}', (ex - s * 0.003, -0.1555, EZ - 0.006), 1.0, (0.011, 0.004, 0.016), 'ink', seg=12, rings=8))
+    eye.append(prim_sphere(f'hl{s}', (ex + s * 0.007, -0.1585, EZ + 0.012), 1.0, (0.0085, 0.003, 0.0095), 'white', seg=10, rings=6))
+    eye.append(prim_sphere(f'hl2{s}', (ex - s * 0.011, -0.1575, EZ - 0.02), 1.0, (0.004, 0.002, 0.004), 'white', seg=8, rings=5))
+    # lash line: the upper arc of a torus hugging the eye, thick at the outer corner
+    bpy.ops.mesh.primitive_torus_add(major_radius=1.0, minor_radius=0.13, location=(ex, -0.150, EZ), rotation=(math.radians(90), 0, 0), major_segments=28, minor_segments=5)
+    lash = bpy.context.object; lash.name = f'lash{s}'
+    bpy.ops.object.transform_apply(location=False, rotation=True, scale=False)
+    bm = bmesh.new(); bm.from_mesh(lash.data)
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.co.z < 0.25], context='VERTS')
+    for v in bm.verts:  # thicker toward the outer corner, flattened against the face
+        out = max(0.0, v.co.x * s); v.co.y *= 0.25; v.co += Vector((0, 0, 0.0)) * out
+    bm.to_mesh(lash.data); bm.free()
+    lash.scale = (0.04, 1, 0.05); bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+    paint(lash, 'lash'); parts.append(lash); eye.append(lash)
+    for o in eye:
+        mark(o, '_noao'); mark(o, f'_eye{s}')
+    lash['eye_centre'] = (ex, -0.1440, EZ)
+    # brow: a short tapered stroke, angled up and out
+    bpy.ops.mesh.primitive_cone_add(vertices=6, radius1=0.013, radius2=0.004, depth=0.064, location=(ex + s * 0.006, -0.1360, EZ + 0.074), rotation=(0, math.radians(90 - s * 8), 0))
+    o = bpy.context.object; o.name = f'brow{s}'; o.scale = (1, 0.55, 1); bpy.ops.object.transform_apply(scale=True, rotation=True)
+    paint(o, 'hair'); parts.append(o)
+# mouth: a small curved stroke, set slightly into the face
+bpy.ops.mesh.primitive_torus_add(major_radius=0.026, minor_radius=0.0045, location=(0, -0.149, Z['head'] - 0.108), rotation=(math.radians(90), 0, 0), major_segments=14, minor_segments=4)
+mouth = bpy.context.object; mouth.name = 'mouth'
+bm = bmesh.new(); bm.from_mesh(mouth.data)
+bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.co.y > -0.006], context='VERTS'); bm.to_mesh(mouth.data); bm.free()
+mouth.scale = (1, 1, 0.8); bpy.ops.object.transform_apply(scale=True)
+paint(mouth, 'mouth'); parts.append(mouth)
+
+# ---------------------------------------------------------------- final scale (the room shows avatars at 0.5)
+for o in [body, hair] + parts:
+    select_only(o); bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    o.data.transform(Matrix.Scale(UNITS, 4))
+    if 'eye_centre' in o: o['eye_centre'] = [c * UNITS for c in o['eye_centre']]
+# ---------------------------------------------------------------- rig
+def v3(a): return Vector([float(x) * UNITS for x in a])
+BONES = {
+    'hips': ((0, 0, Z['hip'] + 0.02), (0, 0, Z['waist']), None),
+    'spine': ((0, 0, Z['waist']), (0, 0, Z['chest'] - 0.04), 'hips'),
+    'chest': ((0, 0, Z['chest'] - 0.04), (0, 0, Z['neck'] - 0.02), 'spine'),
+    'neck': ((0, 0, Z['neck'] - 0.02), (0, -0.005, Z['chin'] + 0.04), 'chest'),
+    'head': ((0, -0.005, Z['chin'] + 0.04), (0, -0.005, Z['top']), 'neck'),
+}
+for side, s in (('L', 1), ('R', -1)):
+    BONES[f'clavicle.{side}'] = ((s * 0.03, -0.01, Z['shoulder'] + 0.015), tuple(SH * [s, 1, 1]), 'chest')
+    BONES[f'upperarm.{side}'] = (tuple(arm_pt(s, 0)), tuple(arm_pt(s, UA)), f'clavicle.{side}')
+    BONES[f'forearm.{side}'] = (tuple(arm_pt(s, UA)), tuple(arm_pt(s, UA + FA)), f'upperarm.{side}')
+    BONES[f'hand.{side}'] = (tuple(arm_pt(s, UA + FA)), tuple(arm_pt(s, UA + FA + HL)), f'forearm.{side}')
+    BONES[f'thigh.{side}'] = ((s * HIPX, 0, Z['hip']), (s * 0.088, -0.008, Z['knee']), 'hips')
+    BONES[f'shin.{side}'] = ((s * 0.088, -0.008, Z['knee']), (s * 0.09, 0.005, Z['ankle']), f'thigh.{side}')
+    BONES[f'foot.{side}'] = ((s * 0.09, 0.005, Z['ankle']), (s * 0.09, -0.07, 0.03), f'shin.{side}')
+    BONES[f'toe.{side}'] = ((s * 0.09, -0.07, 0.03), (s * 0.09, -0.13, 0.025), f'foot.{side}')
+assert len(BONES) == 21 or len(BONES) == 22, len(BONES)
+
+bpy.ops.object.armature_add(location=(0, 0, 0)); arm = bpy.context.object; arm.name = 'Rig'
+bpy.ops.object.mode_set(mode='EDIT')
+eb = arm.data.edit_bones; eb.remove(eb[0])
+for name, (h, t, par) in BONES.items():
+    b = eb.new(name); b.head = v3(h); b.tail = v3(t); b.roll = 0
+    if par: b.parent = eb[par]; b.use_connect = False
+bpy.ops.object.mode_set(mode='OBJECT')
+
+# automatic (heat) weights on the fused body only
+bpy.ops.object.select_all(action='DESELECT'); body.select_set(True); arm.select_set(True); bpy.context.view_layer.objects.active = arm
+bpy.ops.object.parent_set(type='ARMATURE_AUTO')
+used = {x.group for v in body.data.vertices for x in v.groups if x.weight > 0.01}
+empty = [g.name for g in body.vertex_groups if g.index not in used]
+print('empty groups (sampled):', empty)
+
+# everything else follows the head rigidly
+for o in parts + [hair]:
+    g = o.vertex_groups.new(name='head'); g.add(list(range(len(o.data.vertices))), 1.0, 'REPLACE')
+bpy.ops.object.select_all(action='DESELECT')
+for o in [body, hair] + parts: o.select_set(True)
+bpy.context.view_layer.objects.active = body
+bpy.ops.object.join()
+body = bpy.context.object; body.name = 'Character'
+for p in body.data.polygons: p.use_smooth = True
+
+# ---------------------------------------------------------------- ambient occlusion baked into the vertex colours
+scene.render.engine = 'CYCLES'; scene.cycles.device = 'CPU'; scene.cycles.samples = 64
+mat = bpy.data.materials.new('Body'); mat.use_nodes = True
+nt = mat.node_tree; bsdf = nt.nodes['Principled BSDF']
+vc = nt.nodes.new('ShaderNodeVertexColor'); vc.layer_name = 'Col'
+nt.links.new(vc.outputs['Color'], bsdf.inputs['Base Color'])
+bsdf.inputs['Roughness'].default_value = 0.6
+body.data.materials.clear(); body.data.materials.append(mat)
+mod_arm = body.modifiers.get('Armature')
+ao = body.data.color_attributes.new('AO', 'FLOAT_COLOR', 'CORNER')
+body.data.color_attributes.active_color = ao
+select_only(body)
+bpy.ops.object.bake(type='AO', target='VERTEX_COLORS')
+base = body.data.color_attributes['Col']
+noao = body.vertex_groups['_noao'].index
+skip = {v.index for v in body.data.vertices if any(x.group == noao for x in v.groups)}
+loop_vert = [l.vertex_index for l in body.data.loops]
+for i in range(len(base.data)):
+    a = 1.0 if loop_vert[i] in skip else ao.data[i].color[0]
+    k = 0.5 + 0.5 * a ** 0.8
+    c = base.data[i].color  # warm shadows: blue and green fall off faster than red
+    base.data[i].color = (c[0] * k, c[1] * k ** 1.2, c[2] * k ** 1.3, 1)
+body.data.color_attributes.remove(body.data.color_attributes['AO']); body.vertex_groups.remove(body.vertex_groups['_noao'])
+body.data.color_attributes.active_color = body.data.color_attributes['Col']
+
+# ---------------------------------------------------------------- blink shape key: squash each eye up into its lash line
+body.shape_key_add(name='Basis')
+blink = body.shape_key_add(name='Blink'); blink.value = 0.0
+for sx in (1, -1):
+    g = body.vertex_groups[f'_eye{sx}']
+    cz = (EZ + 0.022) * UNITS
+    for v in body.data.vertices:
+        if any(x.group == g.index and x.weight > 0.5 for x in v.groups):
+            co = v.co.copy(); co.z = cz + (co.z - cz) * 0.12; blink.data[v.index].co = co
+    body.vertex_groups.remove(g)
+
+# ---------------------------------------------------------------- poses and clips (world-space deltas per bone)
+pb = arm.pose.bones
+REST = {b.name: arm.data.bones[b.name].matrix_local.to_3x3() for b in pb}
+PARENT = {n: v[2] for n, v in BONES.items()}
+def world_rot(spec):  # spec: bone -> (x, y, z) degrees, world-axis rotation of that bone relative to its rest pose
+    return {n: Euler([math.radians(a) for a in spec.get(n, (0, 0, 0))], 'XYZ').to_matrix() for n in BONES}
+def apply_pose(spec, lift=0.0):
+    W = world_rot(spec)
+    # a bone's world delta composes its parent's; spec values are absolute world deltas, so remove the parent's part
+    for n in BONES:
+        par = PARENT[n]
+        Wp = W[par] if par else Matrix.Identity(3)
+        local = REST[n].inverted() @ Wp.inverted() @ W[n] @ REST[n]
+        pb[n].rotation_mode = 'QUATERNION'; pb[n].rotation_quaternion = local.to_quaternion()
+    pb['hips'].location = REST['hips'].inverted() @ Vector((0, 0, lift * UNITS))
+def cumulative(spec):
+    # convenience: write poses as local bends; this turns them into absolute world deltas down the chain
+    out = {}
+    def get(n):
+        if n in out: return out[n]
+        par = PARENT[n]
+        Wp = get(par) if par else Matrix.Identity(3)
+        v = spec.get(n, (0, 0, 0))
+        if isinstance(v, tuple) and len(v) == 2 and v[0] == 'aim':  # absolute world direction for this bone
+            rest_dir = (Vector(BONES[n][1]) - Vector(BONES[n][0])).normalized()
+            cur = Wp @ rest_dir
+            out[n] = cur.rotation_difference(Vector(v[1]).normalized()).to_matrix() @ Wp
+        else:
+            out[n] = Wp @ Euler([math.radians(a) for a in v], 'XYZ').to_matrix()
+        return out[n]
+    for n in BONES: get(n)
+    return {n: tuple(math.degrees(a) for a in m.to_euler('XYZ')) for n, m in out.items()}
+
+def clip(name, keys, fps=30):
+    arm.animation_data_create()
+    act = bpy.data.actions.new(name); arm.animation_data.action = act
+    for f, spec, lift in keys:
+        apply_pose(cumulative(spec), lift)
+        for n in BONES:
+            pb[n].keyframe_insert('rotation_quaternion', frame=f)
+        pb['hips'].keyframe_insert('location', frame=f)
+    tr = arm.animation_data.nla_tracks.new(); tr.name = name; tr.strips.new(name, 1, act)
+    arm.animation_data.action = None
+
+relax = {'upperarm.L': (0, 30, 0), 'upperarm.R': (0, -30, 0), 'forearm.L': (-14, 0, 0), 'forearm.R': (-14, 0, 0)}
+def P(**kw):
+    out = dict(relax)
+    for k, v in kw.items(): out[k.replace('_', '.')] = v
+    return out
+def mirror(spec):
+    out = {}
+    for k, v in spec.items():
+        k2 = k.replace('.L', '.X').replace('.R', '.L').replace('.X', '.R')
+        out[k2] = ('aim', (-v[1][0], v[1][1], v[1][2])) if (isinstance(v, tuple) and v[0] == 'aim') else (v[0], -v[1], -v[2])
+    return out
+AIM = lambda x, y, z: ('aim', (x, y, z))
+# Idle: breathing, a slow weight shift
+idle0 = P(spine=(2, 0, 0), head=(-2, 0, 0), hips=(0, 2, 0))
+idle1 = P(spine=(-1, 0, 0), chest=(-2, 0, 1), head=(2, 0, 3), hips=(0, -2, 0), upperarm_L=(0, 33, 0), upperarm_R=(0, -33, 0))
+clip('Idle', [(1, idle0, 0), (40, idle1, -0.006), (80, idle0, 0)])
+# Walk: contact, passing, contact, passing; arms opposite; chest counter-twists the hips
+w_contact = P(hips=(0, 0, 6), chest=(0, 0, -10), spine=(3, 0, 0),
+              thigh_L=(-26, 0, 0), shin_L=(6, 0, 0), foot_L=(14, 0, 0), thigh_R=(20, 0, 0), shin_R=(14, 0, 0), foot_R=(-12, 0, 0),
+              upperarm_L=(22, 30, 0), forearm_L=(-14, 0, 0), upperarm_R=(-24, -30, 0), forearm_R=(-30, 0, 0))
+w_pass = P(hips=(0, 0, 0), spine=(3, 0, 0), thigh_L=(4, 0, 0), shin_L=(4, 0, 0), thigh_R=(-14, 0, 0), shin_R=(52, 0, 0), foot_R=(-18, 0, 0),
+           upperarm_L=(2, 30, 0), upperarm_R=(-2, -30, 0), forearm_L=(-18, 0, 0), forearm_R=(-18, 0, 0))
+clip('Walk', [(1, w_contact, -0.01), (9, w_pass, 0.012), (17, mirror(w_contact), -0.01), (25, mirror(w_pass), 0.012), (33, w_contact, -0.01)])
+# Run: forward lean, high knees, pumping bent arms
+r_contact = P(hips=(0, 0, 10), chest=(0, 0, -16), spine=(14, 0, 0), head=(-10, 0, 0),
+              thigh_L=(-48, 0, 0), shin_L=(22, 0, 0), foot_L=(10, 0, 0), thigh_R=(30, 0, 0), shin_R=(60, 0, 0), foot_R=(-20, 0, 0),
+              upperarm_L=(40, 40, 0), forearm_L=(-75, 0, 0), upperarm_R=(-50, -40, 0), forearm_R=(-85, 0, 0))
+r_air = P(hips=(0, 0, 0), spine=(14, 0, 0), head=(-10, 0, 0), thigh_L=(-15, 0, 0), shin_L=(40, 0, 0), thigh_R=(-30, 0, 0), shin_R=(105, 0, 0),
+          upperarm_L=(5, 40, 0), forearm_L=(-80, 0, 0), upperarm_R=(-10, -40, 0), forearm_R=(-80, 0, 0))
+clip('Run', [(1, r_contact, -0.02), (6, r_air, 0.05), (11, mirror(r_contact), -0.02), (16, mirror(r_air), 0.05), (21, r_contact, -0.02)])
+# Jump: anticipation crouch, launch, tuck, hold, land
+j_crouch = P(spine=(18, 0, 0), head=(-12, 0, 0), thigh_L=(-55, 0, 0), shin_L=(95, 0, 0), foot_L=(-30, 0, 0), thigh_R=(-55, 0, 0), shin_R=(95, 0, 0), foot_R=(-30, 0, 0),
+             upperarm_L=(35, 15, 0), upperarm_R=(35, -15, 0))
+j_launch = P(spine=(-8, 0, 0), head=(-6, 0, 0), thigh_L=(5, 0, 0), shin_L=(5, 0, 0), foot_L=(30, 0, 0), thigh_R=(5, 0, 0), shin_R=(5, 0, 0), foot_R=(30, 0, 0),
+             upperarm_L=AIM(0.35, -0.3, 0.9), upperarm_R=AIM(-0.35, -0.3, 0.9), forearm_L=(-10, 0, 0), forearm_R=(-10, 0, 0))
+j_tuck = P(spine=(6, 0, 0), thigh_L=(-70, 0, 0), shin_L=(100, 0, 0), thigh_R=(-35, 0, 0), shin_R=(70, 0, 0),
+           upperarm_L=AIM(0.8, -0.2, 0.3), upperarm_R=AIM(-0.8, -0.2, 0.3), forearm_L=(-40, 0, 0), forearm_R=(-40, 0, 0))
+clip('Jump', [(1, j_crouch, -0.12), (5, j_launch, 0.0), (11, j_tuck, 0.0), (22, j_tuck, 0.0), (27, j_crouch, -0.1), (33, P(), 0)])
+# Guard stance (arena idle): side-on, fists up
+stance = P(hips=(0, 0, 18), chest=(4, 0, 12), spine=(6, 0, 0), head=(-6, 0, -22),
+           thigh_L=(-24, 0, -8), shin_L=(26, 0, 0), thigh_R=(16, 0, 10), shin_R=(30, 0, 0), foot_R=(-10, 0, 0),
+           upperarm_L=AIM(0.25, -0.45, -0.85), forearm_L=AIM(-0.05, -0.55, 0.85), upperarm_R=AIM(-0.35, -0.15, -0.92), forearm_R=AIM(0.05, -0.6, 0.8))
+stance2 = dict(stance); stance2['spine'] = (8, 0, 0); stance2['head'] = (-4, 0, -22)
+clip('Stance', [(1, stance, -0.04), (20, stance2, -0.055), (40, stance, -0.04)])
+# Jab: active on the first frame (judgement is instant, research R6); held through hitstop, then back to guard
+jab = dict(stance); jab.update({'hips': (0, 0, 28), 'chest': (8, 0, 34), 'spine': (10, 0, 0), 'head': (-4, 0, -30),
+                                'upperarm.R': AIM(0.05, -1.0, 0.08), 'forearm.R': AIM(0.03, -1.0, 0.1), 'hand.R': AIM(0.0, -1.0, 0.12),
+                                'upperarm.L': AIM(0.3, -0.35, -0.88), 'forearm.L': AIM(-0.1, -0.45, 0.9)})
+jab_follow = dict(jab); jab_follow['chest'] = (10, 0, 38); jab_follow['upperarm.R'] = AIM(0.08, -1.0, 0.0)
+clip('Jab', [(1, jab, -0.05), (4, jab_follow, -0.05), (7, jab, -0.05), (12, stance, -0.04), (16, stance, -0.04)])
+# Hurt: snapped back by the hit, then recover
+hurt = P(spine=(-18, 0, 6), chest=(-12, 0, 0), head=(-25, 0, 10), thigh_L=(-10, 0, 0), shin_L=(20, 0, 0),
+         upperarm_L=AIM(0.8, 0.2, 0.2), upperarm_R=AIM(-0.7, 0.3, 0.3), forearm_L=(-30, 0, 0), forearm_R=(-40, 0, 0))
+clip('Hurt', [(1, hurt, -0.02), (5, hurt, -0.03), (12, stance, -0.04)])
+test = P(chest=(0, 0, 25), upperarm_L=(-90, 0, 0), forearm_L=(-90, 0, 0), upperarm_R=(0, 70, 0), forearm_R=(-90, 0, 0),
+         thigh_L=(-90, 0, 0), shin_L=(90, 0, 0), thigh_R=(20, 0, 0), shin_R=(80, 0, 0))
+clip('TestPose', [(1, test, 0), (2, test, 0)])
+
+scene.frame_start, scene.frame_end = 1, 80
+tris = sum(len(p.vertices) - 2 for p in body.data.polygons)
+bpy.ops.export_scene.gltf(filepath=OUT, export_format='GLB', export_animations=True, export_animation_mode='NLA_TRACKS', export_texcoords=False,
+                          export_vertex_color='ACTIVE', export_yup=True, export_skins=True, export_morph=True, export_morph_normal=False,
+                          export_force_sampling=True, export_optimize_animation_size=True, export_def_bones=False)
+print('tris', tris, 'bones', len(BONES))
