@@ -1,0 +1,89 @@
+# Tasks: 자체 제작 맵
+
+**Input**: `specs/007-self-made-map/` (spec.md, plan.md, research.md R1~R9, data-model.md, quickstart.md)
+
+**Tests**: 헌법 III에 따라 각 단위의 테스트를 먼저 쓰고 실패를 확인한 뒤 구현한다. 실패 확인 결과를 항목 끝에 적는다.
+
+## Format: `[ID] [P?] [Story] Description`
+
+- **[P]**: 다른 파일, 끝나지 않은 작업에 기대지 않음 → 병렬 가능
+- **[Story]**: US1(경기장 섬·블록), US2(방 인테리어), US3(저사양·4G 성능)
+
+## 모든 작업에 걸리는 규칙
+
+- 판정·테마 판정 필드·방 데이터·프로토콜은 바꾸지 않는다(spec 범위). 블록 모습은 `LOOKS`, 조명 수치는 테마 `look`, 그림자 설정은 `SHADOW`, 예산 숫자는 `budget.ts` 한 곳.
+- 에셋은 저장소 코드·스크립트로 만든다(R2). 생성 AI·유료 도구·무료 에셋 팩 금지. 새 에셋(런타임 포함)은 같은 PR에서 `CREDITS.md` 행을 더한다.
+- 기존 게임의 이름·생김새를 흉내 내지 않는다. 화면 문구는 i18n 키. E2E용 상태 접근은 개발 빌드 전용 훅만(헌법 IV).
+- 한 단위 = 한 PR(`claude/007-...` 브랜치). PR마다 `subscribe_pr_activity` + `enable_pr_auto_merge`(SQUASH). 구현 뒤 `/ponytail:ponytail-review`로 과잉 구현을 걷어낸다.
+- 바꾼 스펙 결정은 판례로 남긴다. 측정 값(기준선 대비)은 해당 항목 끝과 PR 본문에 적는다.
+- CI E2E `us3-brawl-blocks` "a 3D key places too"가 다시 시간 초과로 흔들리면 3D 키 입력 타이밍을 고치는 PR을 따로 낸다(PR #113에서 한 번).
+- 인테리어·가구(Phase 6)는 005 스타일 가이드 확정 뒤, 그림자 bias(Phase 7)는 005 캐릭터 GLB가 저장소에 들어온 뒤 시작한다. 그 전에 시작하지 않는다.
+
+---
+
+## Phase 1: 예산 PR 검사 + 보이는 곳만, 그림자는 있는 곳에 (US3, US1 시나리오 5) — 첫 구현 PR
+
+- [ ] T001 [US3] `tests/bench/perf-scene/probe.ts`: `perf-scene.spec.ts`의 `probe`·`sample`을 옮기고 두 값을 더한다: 프레임의 `bufferData`·`bufferSubData` 바이트(패스 무관),
+  그림자 패스의 인스턴스 드로우 수(`shadowInstanced`). bench는 이 파일을 import한다(동작 같음, 한 번 돌려 R1 표와 같은 열이 나오는지 확인).
+- [ ] T002 [P] [US3] `tests/scripts/scene-budget-table.test.ts` 먼저: `tests/bench/perf-scene/budget.ts`의 항목마다 `row`가 spec "성능 예산" 표의 행이고 숫자가 그 행에 있다.
+  파일이 없어 실패 확인 → `budget.ts`(data-model "예산") 작성.
+- [ ] T003 [US3] `tests/e2e/scene-budget.spec.ts`(모바일만): 테마마다 스폰 시점과 경기장 시작 시점을 `probe`로 재고, 방 시점 드로우 40/40·삼각형 60k/60k, 경기장 시점의
+  방 인테리어 0(경기장 시점 본·그림자 드로우 ≤ 블록 종류 수 + 섬·배경 15 + 아바타 몫), 그림자 ≤ 본 패스(드로우·삼각형), 경기장 시점 `shadowInstanced` ≥ 블록 종류 수(블록이 그림자를 드리움),
+  텍스처 24MB를 본다. 실패 문구 `<시점> <항목> <값> > <상한>`. main에서 돌려 실패하는 줄과 값을 여기에 적는다(R1로는 도서관·정원 경기장 그림자 > 본 패스).
+- [ ] T004 [US1] `room3d/lights.ts`의 `SHADOW`와 그림자 카메라 맞추기(방 경계 또는 경기장 + 섬 여백, R4), `Scene.tsx`에서 `inArena`로 방·경기장 그룹 `visible`
+  (충돌체는 그대로). T003 경기장 줄이 통과하는지 확인. 방 시점에서 아직 넘는 줄(책장 메시 분할 등)은 값을 적고 T043에서 켠다. 그 줄은 이 PR의 검사에 넣지 않는다고 PR 본문에 쓴다.
+- [ ] T005 [US3] CI 시간: T003을 더한 `ci` 작업 시간을 재서 15분 상한 안인지 본다. 넘으면 R7대로 E2E를 병렬 작업으로 나누고 결과를 모으는 작업이 `ci` 이름을 갖게 한다.
+- [ ] T006 [US3] bench 다시 재기(R1 표와 같은 열): 그림자 패스 값이 줄었는지, 경기장 그림자에 블록이 들어갔는지 research R1 아래에 적는다.
+
+## Phase 2: `?perf` 표시 (FR-016, US3)
+
+- [ ] T007 [US3] 단위 테스트 먼저(`tests/client/perf-overlay.test.ts`): 프레임 간격 목록 → p50·p95 계산, `?perf`가 없으면 그리지 않음. 실패 확인.
+- [ ] T008 [US3] `room3d/PerfOverlay.tsx`: 최근 120프레임 p50·p95와 `renderer.info` 드로우·삼각형, i18n 키(`perf.*`), 저장·전송 없음. 005 세션에 같은 표시를 쓰도록 알린다(R8).
+  미리보기에서 운영자 휴대폰으로 한 번 열어 보이는지 확인해 적는다.
+
+## Phase 3: 블록 — 인스턴싱, 내구 단계, 바뀐 칸만 (US1, FR-007~009)
+
+- [ ] T010 [P] [US1] 단위 테스트 먼저(`tests/client/map-blocks.test.ts`): `blockDelta(prev, next)`가 바뀐 칸만(놓기·부수기·내구 감소) 돌려줌, `stageOf(hp, max, stages)` 경계(돌 4·3·2·1 → 0~3, 흙 1 → 0),
+  종류마다 지오메트리 삼각형 ≤ 30, 아틀라스 칸이 겹치지 않고 전체 ≤ 512², `LOOKS.blocks`의 모든 종류가 `BlockKind`와 같다. 실패 확인.
+- [ ] T011 [US1] `scene-budget.spec`에 줄 추가 먼저: 개발 훅 `fillBlocks(2000)`(가게 상태만 바꿈, 서버 없음) 뒤 블록 삼각형 ≤ 60k·드로우 ≤ 종류 수, 기본 경기장 블록 ≤ 30k,
+  `setBlock` 한 칸 변경 프레임의 업로드 바이트 ≤ 상한(인스턴스 몇 개 분량). main(`key={blocks.length}`)에서 실패 확인(전체 버퍼 재생성).
+- [ ] T012 [US1] `Arena.tsx`: 종류별 고정 용량 `InstancedMesh`, 칸 → 번호 지도, 바뀐 칸만 `setMatrixAt` + `addUpdateRange`, 충돌체는 칸 키로 바뀐 칸만(R3). T011 통과 확인.
+- [ ] T013 [US1] `room3d/map/blocks.ts`·`atlas.ts`: 흙(둥근 윗면, 알갱이)·돌(모따기, 줄눈·결) 지오메트리, 시드 고정 절차적 아틀라스, `stage` 인스턴스 속성으로 금 간 단계(R3).
+  `LOOKS.blocks`에 `shape`·`tile`·`stages`(data-model). 2D 옆 그림은 그대로 `color`를 읽는지 확인.
+- [ ] T014 [US1] visual.spec에 블록 모음 기준 화면(종류 × 단계)과 흑백 변환 화면을 더한다(US1 시나리오 2·3, SC-001·SC-005 운영자 판정 자료). `CREDITS.md` 행.
+- [ ] T015 [US3] 텍스처 증가 원인(R9): bench에서 19명 입장·퇴장만 반복해 텍스처 수가 돌아오는지 보고, 원인 쪽에서 고친다. 결과를 R1 아래에 적는다.
+
+## Phase 4: 섬·하늘·배경 (US1 시나리오 1, FR-010·011)
+
+- [ ] T020 [US1] `scene-budget.spec` 줄 먼저: 경기장 시점 섬·배경 드로우 ≤ 15·삼각형 ≤ 15k(블록·아바타 몫을 뺀 값). 섬이 없는 main에서는 통과하므로 대신
+  `tests/client/map-island.test.ts`로 섬 지오메트리 삼각형·메시 수 상한과 섬이 경기장 판·넉아웃 높이·경기장 영역 안에 들어오지 않음(FR-010)을 먼저 쓰고 실패 확인.
+- [ ] T021 [US1] `room3d/map/island.ts`(땅·바위·풀, 시드 고정, 충돌체 없음)와 `sky.ts`(정점 색 돔 하나). 테마 `look.arena`(카페 해 질 녘, 도서관 밤, 정원 낮).
+- [ ] T022 [US1] visual.spec 경기장 시작 시점 기준 화면 3장(SC-001), `CREDITS.md` 행.
+- [ ] T023 [US3] perf.spec에 경기장 입장 단계: 입구를 밟고 섬이 보이기까지 Fast 4G 3초. 프로덕션 빌드라 훅 없이 `probe`의 본 패스 드로우 변화로 본다.
+
+## Phase 5: 조명 — 키·필·림 (FR-012·012a, SC-006)
+
+- [ ] T030 [US1] `tests/core/themes.test.ts` 'themes differ in sun or ambient colour'를 SC-006 계산 검사로 바꾼다(R6, CIEDE2000 도우미는 Sharma 기준쌍으로 검증).
+  지금 따뜻한 해·반구광에서 실패하는 테마와 값을 적는다.
+- [ ] T031 [US1] `look`을 `key`·`fill`·`rim`·`point?`·`arena`로(data-model), 모든 사용처(Scene, 2D 배경, theme-previews) 같은 PR. 흰빛 가까운 값으로 T030 통과.
+- [ ] T032 [US1] `Lights.tsx`: 림(그림자 없음, 프레임마다 카메라 반대쪽), 점광 ≤ 1. 단위 테스트로 조명 수(그림자 1, 점광 ≤ 1) 확인. bench 프레임이 기준선 +20% 안인지 적는다.
+- [ ] T033 [US1] 개발 훅 `whiteLights(on)` + visual.spec 렌더 비교(SC-006: 색차·날린 픽셀·바닥 대비). 005 모델 전에는 지금 캐릭터로 잰 값을 적는다.
+
+## Phase 6: 방 인테리어·가구 (US2) — 005 스타일 확정 뒤
+
+- [ ] T040 [US2] `scripts/map/`: `bpy==5.2.5` 생성 스크립트 골격과 README(명령·고정 버전), 같은 명령이 같은 파일을 만드는지 해시로 확인(FR-003). 005와 팔레트·재질 규칙을 맞춘다.
+- [ ] T041 [US2] 가구 12종 테스트 먼저: 새 GLB의 바닥 접점·경계 상자가 지금 충돌 상자와 맞음(FR-005, SC-004), 테마 assets 테스트 그대로. 그다음 모델.
+- [ ] T042 [US2] 테마별 고정 인테리어(바닥재·벽·창·장식·조명 기구, 충돌체 없음, 경계·스폰·입구를 가리지 않음, FR-004). 테마 아틀라스 1장. 벽 너머 보기(US2 시나리오 3).
+- [ ] T043 [US2] `scene-budget.spec`에 T004에서 남긴 방 시점 줄(그림자 ≤ 본 패스 등)을 켠다.
+- [ ] T044 [US2] perf.spec: 맵 몫(`models/`)과 캐릭터 몫(`characters/`)을 나눠 1.5MB씩(FR-017), 테마 미리보기 다시 만들기(FR-006), Quaternius 가구 행 삭제.
+- [ ] T045 [US2] 운영자 판정: 방 기준 화면 3장(SC-001), 처음 보는 사람 3명 테마 맞히기(SC-005). 결과를 적는다.
+
+## Phase 7: 그림자 줄무늬 (FR-013a) — 005 캐릭터 GLB가 들어온 뒤
+
+- [ ] T050 [US1] 005 모델로 `SHADOW.bias`·`normalBias`를 맞추고 visual.spec 기준 화면(몸·가구 줄무늬, 발 그림자)으로 확인한다. 값과 화면을 PR에 남긴다.
+
+## Phase 8: 마무리
+
+- [ ] T060 [US3] bench 전체(20명 줄 포함)를 다시 재 R1 기준선과 나란히 적는다. 전체 본 패스 100·150k, 블록 변경 긴 작업 5%·프레임 +5ms.
+- [ ] T061 [US3] 기준 기기(또는 운영자 휴대폰)에서 미리보기 `?perf`로 방·경기장 20명 1분 p95(33ms). 기기와 값을 적는다.
+- [ ] T062 기존 E2E·perf.spec 통과(FR-018, SC-003), 2D 화면 그대로(Edge Cases).
