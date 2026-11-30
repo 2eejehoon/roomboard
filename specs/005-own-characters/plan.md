@@ -46,7 +46,7 @@
 | VII. 에이전트 안전 경계 | 해당 없음 | 워크플로는 CI에 검사 한 단계를 더할 뿐 |
 | 제품 제약(에셋) | 통과 | 모든 캐릭터 파일은 `scripts/characters/`가 만든다. `CREDITS.md`에 스크립트·명령. 지금 Quaternius 캐릭터 행은 지운다(FR-042) |
 
-Phase 1 뒤 다시 봄: 위반 없음. 자세 메시지는 프로토콜 변경이라 `contracts/websocket.md`를 v3로 올리고 `PROTOCOL_VERSION`을 바꾼다(R5).
+Phase 1 뒤 다시 봄: 위반 없음. 자세 메시지는 프로토콜 변경이라 `contracts/websocket.md`를 v4로 올리고 `PROTOCOL_VERSION`을 3에서 4로 바꾼다(R5, 006이 3).
 
 ## 성능 측정
 
@@ -78,7 +78,7 @@ specs/005-own-characters/
 ├── research.md        # R1 시안·스타일 선택, R2 기준값, R3 부위·팔레트, R4 모습 전달, R5 자세 메시지, R6 동작 재생
 ├── style-guide.md     # 확정 스타일(맵 작업도 따른다)
 ├── data-model.md      # Look, Part, Palette, Clip, Budget
-├── contracts/websocket.md  # v3: look 필드, stance 메시지
+├── contracts/websocket.md  # v4: look 필드, stance 메시지
 ├── quickstart.md
 └── tasks.md           # /speckit-tasks
 ```
@@ -95,7 +95,7 @@ scripts/characters/
 public/assets/characters/   # parts/*.glb, clips.glb, icons/*.png (생성 결과)
 src/core/look.ts            # 기기 키 → 모습 번호 (identity.ts의 avatarFor를 대체)
 src/core/brawl/pose.ts      # 사건·자세 → 동작 이름·단계·진행률 (FR-013~016)
-src/core/protocol.ts        # look 필드, stance 메시지 (v3)
+src/core/protocol.ts        # look 필드, stance 메시지 (v4)
 src/core/brawl/brawl-session.ts  # stance 알림
 src/client/room/room3d/Character.tsx  # 부위 조합·팔레트·LOD·동작 재생 (RemoteAvatar의 Avatar를 대체)
 src/client/room/room2d/     # 얼굴 아이콘, 점 색

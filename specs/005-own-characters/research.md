@@ -48,7 +48,7 @@
 
 - 사실: 004는 `guard`·`roll`·강펀치 모으기를 서버에만 보낸다. 다른 사람 화면은 방어·구르기·모으기를 모른다(`swing`·`launch` 등 사건만 받는다).
 - **Decision**: 서버가 같은 채널 경기장 참가자에게 `stance {peerId, s: 'guard'|'guard_off'|'roll'|'charge', at}`를 보낸다. 입력 한 번에 한 번,
-  004의 입력 제한을 그대로 쓴다. `PROTOCOL_VERSION`을 올리고 `contracts/websocket.md`를 v3로 쓴다.
+  004의 입력 제한을 그대로 쓴다. `PROTOCOL_VERSION`을 3(006)에서 4로 올리고 `contracts/websocket.md`를 v4로 쓴다. 옛 클라이언트는 unsupported_version으로 새로 고친다.
 
 ## R6. 동작 재생과 판정 시각
 
