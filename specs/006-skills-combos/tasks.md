@@ -21,12 +21,17 @@
 
 ## Phase 1: Setup — 조정표와 프로토콜 v3
 
-- [ ] T001 [P] `tests/core/brawl/tuning.test.ts`: data-model "조정표에 더하는 항목"과 "기술 표"의 키·초기값이 `TUNING`과 하나씩 대응한다. 감쇠 열
+- [x] T001 [P] `tests/core/brawl/tuning.test.ts`: data-model "조정표에 더하는 항목"과 "기술 표"의 키·초기값이 `TUNING`과 하나씩 대응한다. 감쇠 열
   `round(600 × 0.9^(n−1))` = 600·540·486·437·394·354·319(n = 1~7), 잽 이음 350 < 3타 경직 486, 마무리 뒤 새 잽 150 + 350 = 500 > 4타 경직 437(FR-011 문장)을 확인한다. 실패 확인.
-- [ ] T002 `src/core/brawl/tuning.ts`: 위 항목을 더한다(004 항목은 그대로). T001 통과.
-- [ ] T003 [P] `tests/core/protocol.test.ts`: 006 `contracts/websocket.md`도 예시 수집에 더한다. `skill.k` = `special`, `skill.d` 다섯 값만, `move.a = crouch`, `swing.move`·`gauge`·`to`,
+  → 실패 확인: 키 목록이 82개 대 문서 263개로 달랐고(새 기술·항목 없음), `area.wideArcDeg` undefined, 기술 id 5개 대 17개, `TUNING.combo` undefined로 새 검사 4개가 실패.
+- [x] T002 `src/core/brawl/tuning.ts`: 위 항목을 더한다(004 항목은 그대로). T001 통과.
+- [x] T003 [P] `tests/core/protocol.test.ts`: 006 `contracts/websocket.md`도 예시 수집에 더한다. `skill.k` = `special`, `skill.d` 다섯 값만, `move.a = crouch`, `swing.move`·`gauge`·`to`,
   `hits[].height`·`stunMs`·`real`·`gauge`, `launch.g`·`cause` `bounce|chase|dash`가 파싱되고 `join.v` 2는 `unsupported_version`. 실패 확인.
-- [ ] T004 `src/core/protocol.ts`: v3(`PROTOCOL_VERSION` 3), 위 필드. 001·004 `contracts/websocket.md`의 `join`·`welcome` 예시를 `"v": 3`으로, 004 welcome의 `fighters`에 `gauge`. T003 통과.
+  → 실패 확인: `PROTOCOL_VERSION` 2 ≠ 3, `special`·`crouch`가 bad_message, 범위 밖 `d`가 통과(모르는 키를 버림), swing 새 필드가 스키마에 없어 006 예시가 실패(새 검사 5개).
+    `join.v` 2 → `unsupported_version`은 `tests/core/room-session.test.ts`(v 1 → 2)가 본다. 004 swing 예시도 v3 필드를 더했다(스키마가 진실의 원천).
+- [x] T004 `src/core/protocol.ts`: v3(`PROTOCOL_VERSION` 3), 위 필드. 001·004 `contracts/websocket.md`의 `join`·`welcome` 예시를 `"v": 3`으로, 004 welcome의 `fighters`에 `gauge`. T003 통과.
+  → 서버는 Phase 2 전까지 `special`을 무시하고 `d`를 보지 않으며, 새 필드는 004 값으로 채운다(`move` = 쓴 기술, `gauge` 0, `height` 기술 표, `stunMs` 004 경직, `real` 맞으면 1·막으면 0).
+    3D 다른 사람의 `crouch`는 Phase 6 전까지 Idle 동작.
 
 **Checkpoint**: 기존 테스트 통과. 이 Phase만 머지돼도 화면은 바뀌지 않는다(서버가 `d`·`special`을 아직 무시).
 

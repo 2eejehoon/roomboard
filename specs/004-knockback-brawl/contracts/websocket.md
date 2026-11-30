@@ -4,7 +4,7 @@
 2KB, `bad_message`, 닫힘 코드, 재연결)은 그대로다. 스키마의 진실의 원천은 `src/core/protocol.ts`이고, 이 문서의 JSON 예시도
 `tests/core/protocol.test.ts`가 스키마로 검사한다.
 
-- `PROTOCOL_VERSION`은 2가 된다. v1 클라이언트는 `unsupported_version`(4002)을 받고 새로고침한다(001 규칙).
+- `PROTOCOL_VERSION`은 2가 된다. v1 클라이언트는 `unsupported_version`(4002)을 받고 새로고침한다(001 규칙). 006에서 3이 된다.
 - 같은 채널 안에서만 오간다(FR-018). 경기장 좌표·칸은 data-model.md "경기장". `launch.p`는 소수 2자리, `launch.v`·`launch.s`는 3자리.
 - `at`: 서버가 보낸 시각(Unix ms). 화면은 이것으로 서버 시계를 어림한다(research R3).
 - 서버가 받아들이지 않는 기술·블록 요청은 조용히 무시한다(FR-034). 기술은 `swing`이 안 오는 것으로 알 수 있다.
@@ -85,24 +85,24 @@
 ### `welcome` (바뀜)
 
 ```json
-{ "t": "welcome", "v": 2, "you": { "peerId": "p_1aQ9", "nickname": "느긋한 고양이", "avatarId": "a3" }, "channel": 1,
+{ "t": "welcome", "v": 3, "you": { "peerId": "p_1aQ9", "nickname": "느긋한 고양이", "avatarId": "a3" }, "channel": 1,
   "room": { "id": "AbCdEfGhIj", "title": "카페", "description": "", "roomData": { "version": 1, "themeId": "cafe", "objects": [] } },
   "peers": [], "spawn": [0, 0, 4],
-  "arena": { "blocks": [[[3, 1, 5], "dirt", 1], [[4, 0, 4], null, 0]], "fighters": [], "match": null }, "at": 1763400000000 }
+  "arena": { "blocks": [[[3, 1, 5], "dirt", 1], [[4, 0, 4], null, 0]], "fighters": [{ "peerId": "p_1aQ9", "damage": 12, "launch": null, "stocks": null, "gauge": 40 }], "match": null }, "at": 1763400000000 }
 ```
 
 - `arena.blocks`: 기본 경기장과의 차이 `[칸, 종류 | null(없어짐), 남은 내구]`. `fighters`: 경기장에 있는 사람의 `Fighter` 보기
-  (`peerId`, `damage`, `launch` | null, `stocks` | null). `match`: 아래 `match`와 같은 모양 또는 null.
+  (`peerId`, `damage`, `launch` | null, `stocks` | null, `gauge`(006)). `match`: 아래 `match`와 같은 모양 또는 null.
 
 ### `swing`
 
 ```json
-{ "t": "swing", "peerId": "p_1aQ9", "k": "jab", "step": 1, "nonce": "s7", "at": 1763400000120, "hitstopMs": 35, "readyAt": 1763400000505,
-  "hits": [{ "peerId": "p_7bX2", "damage": 3, "guarded": false, "hitstopMs": 35,
+{ "t": "swing", "peerId": "p_1aQ9", "k": "jab", "move": "jab1", "step": 1, "nonce": "s7", "at": 1763400000120, "hitstopMs": 35, "readyAt": 1763400000505,
+  "gauge": 6, "hits": [{ "peerId": "p_7bX2", "damage": 3, "guarded": false, "hitstopMs": 35, "height": "high", "stunMs": 600, "real": 1, "gauge": 9,
     "launch": { "t": 1763400000155, "p": [31.5, 1, 2.25], "v": [0.78, 0, 0], "s": 1.3, "cause": "hit" } }] }
 ```
 
-- 기술 하나의 판정 결과를 채널 전원에게(때린 사람 포함). `nonce`는 때린 사람에게 보내는 것에만 있다. 빈 `hits`는 헛스윙.
+- 기술 하나의 판정 결과를 채널 전원에게(때린 사람 포함). `move`·`gauge`·`hits[].height·stunMs·real·gauge`는 v3(006 [websocket.md](../../006-skills-combos/contracts/websocket.md)). `nonce`는 때린 사람에게 보내는 것에만 있다. 빈 `hits`는 헛스윙.
 - `launch.t`는 타격 시각 + 타격 정지. 화면은 `launch`만으로 궤적을 계산한다(FR-032).
 - `hitstopMs`(위쪽): 때린 사람의 타격 정지 = 맞은 사람들 `hitstopMs`의 최댓값, 헛스윙이면 0. `readyAt` = `at` + `hitstopMs` + 다시 쓰기 시간
   (서버 시각). 화면은 들고 있던 잽을 어림한 서버 시계로 `readyAt`이 지난 뒤 보낸다(research R2).
