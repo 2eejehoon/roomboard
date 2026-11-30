@@ -1,6 +1,6 @@
 # 005 hero character (route 1: scripted, as polished as we can). Run: bpyenv/bin/python hero.py <out.glb> [variant]
 # Body and hair are signed distance fields (smooth unions of round cones and ellipsoids) meshed with marching cubes, so the
-# surface is one seamless piece; the body is skinned with automatic weights to a 22-bone rig; eyes have eyeballs, irises,
+# surface is one seamless piece; the body is skinned with automatic weights to a 21-bone rig; eyes have eyeballs, irises,
 # lids with a blink shape key; ambient occlusion is baked into vertex colours. Blender Z-up, front -Y, metres (x2 at export).
 import bpy, bmesh, math, os, sys
 import numpy as np
