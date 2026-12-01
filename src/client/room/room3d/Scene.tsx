@@ -303,7 +303,20 @@ function Me({ store, move, brawl, avatarId, build, setBuild, touchRef }: MeProps
     return you && inArena(ARENA, you.p) ? (b.fighters[you.peerId]?.damage ?? 0) : null;
   });
   const camera = useRef<CameraControls>(null);
-  const [, getKeys] = useKeyboardControls<Control>();
+  const [subKeys, getKeys] = useKeyboardControls<Control>();
+  // Presses that went down since the last frame: a tap shorter than one frame (a slow phone, CI's software 3D) still counts once.
+  const taps = useRef({ keys: new Set<string>(), buttons: new Set<string>() });
+  useEffect(() => {
+    const down = (into: Set<string>, now: Record<string, boolean>, before: Record<string, boolean>) => {
+      for (const k in now) if (now[k] && !before[k]) into.add(k);
+    };
+    const offKeys = subKeys((now, before) => down(taps.current.keys, now, before));
+    const offButtons = useButtonStore.subscribe((now, before) => down(taps.current.buttons, now.buttons, before.buttons));
+    return () => {
+      offKeys();
+      offButtons();
+    };
+  }, [subKeys]);
   const a = useSyncExternalStore(store.subscribe, () => store.getState().you?.a ?? 'idle');
   // The `you` my own sends produced. Any other `you` (correction, a new welcome, the E2E hook) moves the body if it is far off, or else resends my pose.
   const own = useRef(store.getState().you);
@@ -317,9 +330,13 @@ function Me({ store, move, brawl, avatarId, build, setBuild, touchRef }: MeProps
     const h = ecctrl.current;
     if (!h || !camera.current) return;
     // T074: while the chat input has focus the movement keys are letters (screens.md S3 3D).
-    const keys = document.activeElement instanceof HTMLInputElement ? STILL : getKeys();
+    const tapped = (set: Set<string>) => Object.fromEntries([...set.values()].map((k) => [k, true]));
+    const keys = document.activeElement instanceof HTMLInputElement ? STILL : { ...getKeys(), ...tapped(taps.current.keys) };
+    const buttons: Record<string, boolean> = { ...useButtonStore.getState().buttons, ...tapped(taps.current.buttons) };
+    taps.current.keys.clear();
+    taps.current.buttons.clear();
     const stick = useJoystickStore.getState().joysticks.default;
-    const jump = keys.jump || !!useButtonStore.getState().buttons.jump;
+    const jump = keys.jump || !!buttons.jump;
     h.setMovement({ ...keys, jump, joystick: { x: stick.x, y: stick.y } });
     // FR-023: a strong hit shakes the view unless this device turned it off.
     const shake = shakeOffset(store.getState().brawl, Date.now(), readShake());
@@ -344,7 +361,7 @@ function Me({ store, move, brawl, avatarId, build, setBuild, touchRef }: MeProps
     }
     if (fly) {
       for (const k of ['jump', 'recover'] as const) {
-        const down = k === 'jump' ? jump : !!keys.recover || !!useButtonStore.getState().buttons.recover;
+        const down = k === 'jump' ? jump : !!keys.recover || !!buttons.recover;
         if (down && !pressed.current[k]) brawl({ t: 'air', k });
         pressed.current[k] = down;
       }
@@ -360,7 +377,6 @@ function Me({ store, move, brawl, avatarId, build, setBuild, touchRef }: MeProps
       h.body.setLinvel({ x: 0, y: h.currLinVel.y, z: 0 }, true);
     }
     if (you && inArena(ARENA, you.p)) {
-      const buttons = useButtonStore.getState().buttons;
       const yaw = euler.setFromQuaternion(h.currQuat).y;
       for (const k of SKILLS) {
         const down = !!keys[k] || (TOUCHED.has(k) && !!buttons[k]);

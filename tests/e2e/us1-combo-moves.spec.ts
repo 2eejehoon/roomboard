@@ -50,7 +50,9 @@ test('006 US1: a 3D player (keys on a PC, pushed touch buttons on a phone) and a
   await expect.poll(async () => (await state(a)).you!.p).toEqual([32.5, 1, 12.5]);
   await a.waitForTimeout(500);
   const r = await a.evaluate(() => (window as unknown as { __roomboard: { state(): { you: { r: number } } } }).__roomboard.state().you.r);
-  await move(b, [32.5 + Math.sin(r), 1, 12.5 + Math.cos(r)], r + Math.PI);
+  // b waits out of reach (3 m) so the jab and low kick do not push it away; it steps in for the launcher.
+  const ahead = (m: number) => [32.5 + m * Math.sin(r), 1, 12.5 + m * Math.cos(r)];
+  await move(b, ahead(3), r + Math.PI);
 
   const box = async (label: string) => {
     const b = (await a.getByText(label, { exact: true }).boundingBox())!;
@@ -71,10 +73,13 @@ test('006 US1: a 3D player (keys on a PC, pushed touch buttons on a phone) and a
   };
   const by3d = (input: () => Promise<unknown>) => swingOf(a, seenA, me.peerId, input);
 
-  // Scenario 1 (and 4 on the phone): jab, down + jab.
-  expect((await by3d(() => (isMobile ? touch(ko['brawl.jab']) : key('KeyJ')))).move).toBe('jab1');
+  // Scenario 1 (and 4 on the phone): jab, down + jab. The first jab also waits for the 3D body: the canvas shows before the
+  // models and physics load, and keys do nothing until then (CI is slow to load software-rendered 3D).
+  await expect(async () => expect((await by3d(() => (isMobile ? touch(ko['brawl.jab']) : key('KeyJ')))).move).toBe('jab1')).toPass({ timeout: 60_000 });
   expect((await by3d(() => (isMobile ? touch(ko['brawl.jab'], 40) : key('KeyJ', 'KeyC')))).move).toBe('lowKick');
   // Scenario 2: up + smash goes at once (no charge) and lifts the one it hits.
+  await move(b, ahead(1), r + Math.PI);
+  await expect.poll(async () => (await state(b)).you!.p).toEqual(ahead(1).map((v) => Math.round(v * 100) / 100));
   const up = await by3d(() => (isMobile ? touch(ko['brawl.smash'], -40) : key('KeyK', 'KeyQ')));
   expect(up.move).toBe('launcher');
   expect(up.hits.find((h) => h.peerId === them.peerId)?.launch.v[1]).toBeGreaterThan(0);

@@ -139,6 +139,9 @@
 - [x] T017 [US1] `tests/e2e/us1-combo-moves.spec.ts`(브라우저 2개: PC 3D + 휴대폰 화면 3D, US1 시나리오 1~4): 같은 조합에서 같은 `swing.move`(테스트 훅). 2D 하나로도 같다. 실패 확인 뒤 통과.
   → `swing.move`는 테스트 훅 대신 Playwright가 받은 소켓 프레임에서 읽는다(제품 코드 변경 없음). PC 3D는 desktop 프로젝트, 휴대폰 3D는 mobile 프로젝트(Pixel 7)에서 같은 테스트가 돌고, 둘 다 2D 화면과 짝이다.
     실패 확인: 화면 변경 없이 돌리면 C + J가 `lowKick` 대신 `jab1`. 통과: desktop·mobile 각각, 004 brawl·us1-move E2E 25개도 통과.
+    CI(run 46584654022)에서 두 프로젝트가 실패했다(로컬은 통과). CPU를 6배 느리게(`Emulation.setCPUThrottlingRate`) 해 재현했다: 3D 화면이 매 프레임 키·버튼을 읽어
+    한 프레임보다 짧은 누름(느린 휴대폰, CI의 소프트웨어 3D)을 놓쳤고, 첫 키는 3D 몸이 로드되기 전에 눌렸고, 잽·낮은 발차기가 1m 앞 상대를 밀어내 띄우기가 빗나갔다.
+    고침: Scene이 키·버튼이 눌린 순간을 기록해 다음 프레임에 한 번 센다. E2E는 첫 잽을 될 때까지 다시 누르고, 상대는 띄우기 직전에만 1m 앞에 둔다. 6배 느리게 두 프로젝트 2회씩 통과.
 
 ## Phase 4: User Story 2 — 연속기 (P1)
 
