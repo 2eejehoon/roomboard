@@ -99,6 +99,9 @@ export function touchPush(size: number, decide: (d: Dir) => void) {
   };
 }
 
+// 006 FR-004: on a touch screen up and down come from the push, forward and back from the joystick (side, as skillDir reads it).
+export const withSide = (push: Dir, side: Dir): Dir => (push === 'none' ? side : push);
+
 // 006 FR-004: the 2D screen's skill direction, cycled by one button and held (precedent 2026-11-24-2d-held-direction).
 export const SKILL_DIRS = ['none', 'fwd', 'up', 'down'] as const satisfies readonly Dir[];
 

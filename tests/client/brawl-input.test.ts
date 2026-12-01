@@ -1,6 +1,6 @@
 // T023: skill input (R2, FR-012, FR-032): a jab pressed during the cooldown is held and sent once readyAt has passed.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createBrawlInput, cycle, flashTimer, pushOf, SKILL_DIRS, SKILL_KEYS, skillDir, touchPush } from '../../src/client/brawl/input.ts';
+import { createBrawlInput, cycle, flashTimer, pushOf, SKILL_DIRS, SKILL_KEYS, skillDir, touchPush, withSide } from '../../src/client/brawl/input.ts';
 import type { Dir } from '../../src/core/brawl/moves.ts';
 
 let server = 0;
@@ -198,6 +198,14 @@ describe('direction + four buttons (006 US1)', () => {
     e.end();
     vi.advanceTimersByTime(200);
     expect(got).toEqual(['up', 'down', 'none', 'none']);
+  });
+
+  it('touch: up or down from the push, else forward / back from the joystick like the PC (FR-004, PR #122 review)', () => {
+    expect(withSide('up', 'fwd')).toBe('up');
+    expect(withSide('down', 'back')).toBe('down');
+    expect(withSide('none', 'fwd')).toBe('fwd');
+    expect(withSide('none', 'back')).toBe('back');
+    expect(withSide('none', 'none')).toBe('none');
   });
 
   it('2D: the skill direction cycles none → fwd → up → down → none (FR-004)', () => {

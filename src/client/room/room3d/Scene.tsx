@@ -93,7 +93,7 @@ export default memo(function Scene({ store, move, brawl }: { store: RoomStore; m
   const armed = useSyncExternalStore(store.subscribe, () => !!store.getState().you && inArena(ARENA, store.getState().you!.p));
   const matchRunning = useSyncExternalStore(store.subscribe, () => !!store.getState().brawl.match);
   const [build, setBuild] = useState<BuildChoice>({ kind: 'dirt', h: 0 });
-  const touchRef = useRef<Touch>({ input: null, flash: () => {}, crouch: false, flying: false });
+  const touchRef = useRef<Touch>({ input: null, flash: () => {}, side: () => 'none', crouch: false, flying: false });
   if (!room || !avatarId) return null;
   const { themeId, objects } = room.roomData;
   const { look, bounds } = THEMES[themeId];
@@ -291,6 +291,11 @@ function Me({ store, move, brawl, avatarId, build, setBuild, touchRef }: MeProps
     input.current = i;
     touchRef.current.input = i;
     touchRef.current.flash = () => swing.show(performance.now());
+    // Forward / back as the PC keys get it: the move against my facing (006 R3).
+    touchRef.current.side = () => {
+      const h = ecctrl.current;
+      return h ? skillDir({ up: false, down: false, move: facing(h.currLinVel), facing: facingDir(euler.setFromQuaternion(h.currQuat).y) }) : 'none';
+    };
     return () => i.dispose();
   }, [store, brawl, swing, touchRef]);
   const damage = useSyncExternalStore(store.subscribe, () => {

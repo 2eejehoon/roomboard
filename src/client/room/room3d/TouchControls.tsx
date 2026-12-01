@@ -1,8 +1,9 @@
 // T047: touch input (screens.md S3 모바일): joystick bottom left, jump bottom right. Camera drag is the canvas's own (Scene).
 import { Joystick, VirtualButton } from 'ecctrl/input';
 import { useEffect, useRef, type RefObject } from 'react';
-import { pushOf, touchPush, type BrawlInput } from '../../brawl/input.ts';
+import { pushOf, touchPush, withSide, type BrawlInput } from '../../brawl/input.ts';
 import { t } from '../../i18n/t.ts';
+import type { Dir } from '../../../core/brawl/moves.ts';
 import type { BuildChoice } from './Scene.tsx';
 
 const BUTTON = { width: 56, height: 56 }; // over 44 px (004 FR-035, 006 FR-027)
@@ -21,9 +22,10 @@ const MOVES = [
   { id: 'special', label: 'brawl.special', right: 248, bottom: 64 },
 ] as const;
 
-// What the Scene shares with the touch buttons: my input, the swing flash, and the crouch the guard button holds.
+// What the Scene shares with the touch buttons: my input, the swing flash, forward / back from the joystick now (side), and the
+// crouch the guard button holds.
 // flying: a smash let go while flying is not a release (PR #87 review), as for the PC keys.
-export type Touch = { input: BrawlInput | null; flash: () => void; crouch: boolean; flying: boolean };
+export type Touch = { input: BrawlInput | null; flash: () => void; side: () => Dir; crouch: boolean; flying: boolean };
 
 // 004 US3: block buttons, a row above the skills and the chat bar (bottom 232); kind and height show what is chosen.
 const BUILDS = [
@@ -53,7 +55,7 @@ function MoveButton({ b, touchRef }: { b: (typeof MOVES)[number]; touchRef: RefO
       onPointerDownCapture={(e) => {
         // SC-002: the flash shows at the press; the move goes once its direction is known (R3).
         touchRef.current.flash();
-        press.current = { y: e.clientY, push: touchPush(BUTTON.height, (d) => touchRef.current.input?.press(b.id, d)) };
+        press.current = { y: e.clientY, push: touchPush(BUTTON.height, (d) => touchRef.current.input?.press(b.id, withSide(d, touchRef.current.side()))) };
       }}
       onPointerMove={(e) => press.current?.push.move(e.clientY - press.current.y)}
       onPointerUp={() => release()}
