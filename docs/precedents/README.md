@@ -65,11 +65,13 @@
 | [2026-11-24-2d-held-direction](2026-11-24-2d-held-direction.md) | 004 2D 방향 틀기는 "방향 잡기" 순환 버튼 | 유효 |
 | [2026-11-27-operator-delegation](2026-11-27-operator-delegation.md) | 운영자 위임: 세션이 헌법·스펙·설정 변경과 배포까지 (헌법 2.0.0) | 유효 |
 | [2026-11-27-own-assets](2026-11-27-own-assets.md) | 에셋은 CC0 또는 생성 스크립트로 직접 만든 것 (헌법 2.1.0) | 유효 |
+| [2026-11-30-character-style](2026-11-30-character-style.md) | 005 캐릭터: 스크립트 생성, 대표 캐릭터 v2 스타일, 측정 기준 예산 | 유효 |
 | [2026-11-27-self-made-map-spec](2026-11-27-self-made-map-spec.md) | 007 자체 제작 맵 스펙: 성능 예산을 먼저, clarify 답은 세션이 정함 | 일부 대체됨(조명 수) |
 | [2026-11-27-map-lighting-for-characters](2026-11-27-map-lighting-for-characters.md) | 007 조명: 캐릭터가 돋보이는 키·필·림, 맵 품질 기준을 캐릭터와 같게 | 유효 |
 | [2026-11-27-skills-combos-spec](2026-11-27-skills-combos-spec.md) | 006 스킬 구성과 콤보: 방향 + 네 버튼, 콤보 창 안에서만 경직 상한 0.6초 | 일부 대체됨(재포위) |
 | [2026-11-27-skills-combos-clarify](2026-11-27-skills-combos-clarify.md) | 006 clarify: 필살·초필살 1종 고정, 재포위 보호, 휴대폰 버튼 4개 | 유효 |
 | [2026-11-29-skills-combos-plan](2026-11-29-skills-combos-plan.md) | 006 plan: 판정 부하 측정으로 20명 그대로, 콤보 창은 시각만, 프로토콜 v3, 연속기 속도 계수 | 유효 |
+| [2026-11-30-skills-combos-judgement](2026-11-30-skills-combos-judgement.md) | 006 Phase 2 판정: attachment 상한 16KB, 공중은 지금 위치, 표 C1은 300 간격 | 유효 |
 | [2026-11-30-self-made-map-plan](2026-11-30-self-made-map-plan.md) | 007 plan: 블록·섬은 런타임 코드 지오메트리, 있는 곳만 그리기, 예산은 PR 검사 | 유효 |
 | [2026-11-30-block-upload-budget](2026-11-30-block-upload-budget.md) | 007 블록 변경 예산: 한 칸 변경에 GPU로 올리는 버퍼 1KB 이하 | 유효 |
 

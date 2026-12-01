@@ -1,11 +1,13 @@
 // T015: one channel's brawl through RoomSession, with a fake clock.
 import { describe, expect, it } from 'vitest';
 import { makeArena, startPoint } from '../../../src/core/brawl/arena.ts';
-import { TUNING } from '../../../src/core/brawl/tuning.ts';
+import { BrawlSession } from '../../../src/core/brawl/brawl-session.ts';
+import { newFighter } from '../../../src/core/brawl/fighter.ts';
+import { TUNING, type Tuning } from '../../../src/core/brawl/tuning.ts';
 import { createChatFilter } from '../../../src/core/chat-filter.ts';
 import type { ServerMessage } from '../../../src/core/protocol.ts';
 import { createRoomData } from '../../../src/core/room-data.ts';
-import { RoomSession, type Outbox } from '../../../src/core/room-session.ts';
+import { RoomSession, type Outbox, type Participant } from '../../../src/core/room-session.ts';
 import { THEMES } from '../../../src/core/themes.ts';
 
 const arena = makeArena(TUNING);
@@ -31,11 +33,11 @@ async function duel(at: [number, number, number] = [30.5, 1, 4.5], others: strin
 }
 
 describe('BrawlSession: jab, flight, landing (FR-031, R2, R4)', () => {
-  it('006 Phase 1: special is ignored and d does not change the move yet (tasks Phase 1 checkpoint)', async () => {
+  it('006: the direction picks the move; special waits for Phase 7 (ignored)', async () => {
     const s = await duel();
     expect(msgs(await send(s, 'a', { t: 'skill', k: 'special', d: 'up' }, 20_000), 'b', 'swing')).toEqual([]);
     const [swing] = msgs(await send(s, 'a', { t: 'skill', k: 'smash', d: 'up' }, 20_000), 'b', 'swing');
-    expect(swing).toMatchObject({ k: 'smash', move: 'smash', hits: [{ height: 'mid' }] });
+    expect(swing).toMatchObject({ k: 'smash', move: 'launcher', hits: [{ height: 'mid', real: 1, stunMs: 600 }] });
   });
 
   it('a jab sends swing to the channel, the nonce only to the attacker, and launches b after the hitstop', async () => {
@@ -53,9 +55,10 @@ describe('BrawlSession: jab, flight, landing (FR-031, R2, R4)', () => {
       at: 20_000,
       hitstopMs: 35,
       readyAt: 20_000 + 35 + 350,
-      gauge: 0,
-      // r is kept to 2 decimals (1.57), so the push is a hair off +x. 004 hitstun: s 1.3 × 40 = 52 ms.
-      hits: [{ peerId: 'b', damage: 3, guarded: false, hitstopMs: 35, height: 'high', stunMs: 52, real: 1, gauge: 0, launch: { t: 20_035, p: [31.5, 1, 4.5], v: [0.78, 0, 0.001], s: 1.3, cause: 'hit' } }],
+      // r is kept to 2 decimals (1.57), so the push is a hair off +x. A jab is a combo move (006 FR-010): 600 ms.
+      // Gauge: 3% dealt × 2 for a, × 3 for b (FR-017).
+      gauge: 6,
+      hits: [{ peerId: 'b', damage: 3, guarded: false, hitstopMs: 35, height: 'high', stunMs: 600, real: 1, gauge: 9, launch: { t: 20_035, p: [31.5, 1, 4.5], v: [0.78, 0, 0.001], s: 1.3, cause: 'hit' } }],
     });
   });
 
@@ -99,6 +102,55 @@ describe('BrawlSession: jab, flight, landing (FR-031, R2, R4)', () => {
     // b flies far east; a jab where b stood misses.
     const [swing] = msgs(await send(s, 'a', { t: 'skill', k: 'jab' }, 21_000), 'a', 'swing');
     expect(swing.hits).toEqual([]);
+  });
+});
+
+describe('006 chain reach (R7, T013)', () => {
+  // BrawlSession alone, so a tuning copy can be passed. a at x 30.5 faces east, b 1 m ahead at 0%.
+  const pair = (t: Tuning) => {
+    const b = new BrawlSession(makeArena(t), t, () => [0, 0, 4]);
+    const man = (peerId: string, x: number, r: number): Participant => ({
+      peerId,
+      nickname: peerId,
+      avatarId: 'char-01',
+      channel: 1,
+      pose: { p: [x, 1, 4.5], r, a: 'idle' },
+      lastMoveAt: 0,
+      fighter: newFighter(0, t),
+    });
+    return { session: b, a: man('a', 30.5, EAST), b: man('b', 31.5, -EAST) };
+  };
+  // jab · jab · jab · fwd + jab, 350 apart from a standing a; the x of b at each hit.
+  const chain = (t: Tuning) => {
+    const { session, a, b } = pair(t);
+    const members = [a, b];
+    const presses = [
+      ['jab', 'none'],
+      ['jab', 'none'],
+      ['jab', 'none'],
+      ['jab', 'fwd'],
+    ] as const;
+    return presses.map(([k, d], i) => {
+      const now = 20_000 + i * 350;
+      session.runEvents(members, now);
+      const out = session.handle(a, { t: 'skill', k, d }, members, now);
+      const swing = out.send.find((x) => x.to === 'a' && x.msg.t === 'swing')!.msg as Extract<ServerMessage, { t: 'swing' }>;
+      return { move: swing.move, hit: swing.hits[0] };
+    });
+  };
+
+  it('at 0% all four hits of jab · jab · jab · push 350 apart reach (b at 1.06 · 1.07 · 1.18 m when hit)', () => {
+    const hits = chain(TUNING);
+    expect(hits.map((h) => h.move)).toEqual(['jab1', 'jab2', 'jab3', 'push']);
+    expect(hits.map((h) => h.hit && Number((h.hit.launch.p[0] - 30.5).toFixed(2)))).toEqual([1, 1.06, 1.07, 1.18]);
+    expect(hits.map((h) => h.hit.real)).toEqual([1, 2, 3, 4]);
+  });
+
+  it('with chainSpeedScale 1 (004 speeds) the 4th hit misses; a lone jab pushes as in 004', () => {
+    const hits = chain({ ...TUNING, combo: { ...TUNING.combo, chainSpeedScale: 1 } });
+    expect(hits[3].hit).toBeUndefined();
+    // The hit that opens the window is not scaled: the 004 jab launch.
+    expect(chain(TUNING)[0].hit.launch.v).toEqual([0.78, 0, 0]);
   });
 });
 
@@ -162,12 +214,19 @@ describe('BrawlSession: knock-out and respawn (FR-005, FR-006)', () => {
 });
 
 describe('BrawlSession: counter window (US1-7)', () => {
-  it('at 100% a jabbed fighter can act at least 80 ms before the attacker’s next jab', async () => {
+  it('a lone smash keeps the 004 hitstun (cap 300), so the fighter acts before the attacker can (006 FR-012)', async () => {
     const s = await duel();
     s.participant('b')!.fighter!.damage = 100;
-    const [swing] = msgs(await send(s, 'a', { t: 'skill', k: 'jab' }, 20_000), 'a', 'swing');
-    expect(swing.hits[0].damage).toBe(103);
+    const [swing] = msgs(await send(s, 'a', { t: 'skill', k: 'smash' }, 20_000), 'a', 'swing');
+    expect(swing.hits[0].stunMs).toBe(TUNING.hitstunMaxMs);
     expect(s.participant('b')!.fighter!.stunUntil).toBeLessThanOrEqual(swing.readyAt - 80);
+  });
+
+  it('a lone jab is a combo move: the combo hitstun 600, and readyAt 385 (006 FR-012)', async () => {
+    const s = await duel();
+    const [swing] = msgs(await send(s, 'a', { t: 'skill', k: 'jab' }, 20_000), 'a', 'swing');
+    expect(swing.hits[0]).toMatchObject({ stunMs: TUNING.combo.stunMaxMs, real: 1 });
+    expect(swing.readyAt).toBe(20_385);
   });
 
   it('guard in front cuts the jab to 0.212; a throw goes through the guard', async () => {
@@ -270,6 +329,11 @@ describe('BrawlSession: walls (US3 scenarios 3~5, FR-019)', () => {
     expect(landed).toMatchObject({ peerId: 'b', end: 'tech' });
     expect(landed.p.slice(0, 2)).toEqual([32, 1]);
     expect(s.participant('b')!.fighter!).toMatchObject({ damage: 3, flight: null, stunUntil: landed.at });
+    // 006 C18: the tech closes the open combo window there, so a hit before the jab's 600 is a new (protected) window, real 1.
+    expect(s.participant('b')!.fighter!.combo).toMatchObject({ until: landed.at, closedAt: landed.at });
+    await send(s, 'b', { t: 'guard', on: false }, 20_390);
+    const [swing] = msgs(await send(s, 'a', { t: 'skill', k: 'jab' }, 20_400), 'a', 'swing');
+    expect(swing.hits[0]).toMatchObject({ real: 1, stunMs: 540 });
   });
 
   it('a smash breaks the dirt and flies on; the block is gone for a newcomer, with no block message', async () => {
@@ -295,6 +359,17 @@ describe('BrawlSession: walls (US3 scenarios 3~5, FR-019)', () => {
     const [relaunch] = msgs(out, 'a', 'launch');
     expect(relaunch).toMatchObject({ peerId: 'b', at: 20_200, launch: { t: 20_200, cause: 'block' } });
     expect(s.nextEventAt()).not.toBe(before);
+  });
+
+  it('006 R5: a block relaunch keeps the flight\'s gravity scale g', async () => {
+    const s = await duel([30.5, 1, 4.5], ['c']);
+    await send(s, 'c', { t: 'move', p: [33.5, 1, 4.5], r: EAST, a: 'walk' }, 15_000);
+    await send(s, 'a', { t: 'hold', k: 'smash' }, 19_000);
+    await send(s, 'a', { t: 'skill', k: 'smash' }, 20_000);
+    const b = s.participant('b')!.fighter!;
+    b.flight = { ...b.flight!, g: 1.3 };
+    const [relaunch] = msgs(await send(s, 'c', { t: 'block', op: 'place', kind: 'stone', h: 1 }, 20_200), 'a', 'launch');
+    expect(relaunch.launch).toMatchObject({ cause: 'block', g: 1.3 });
   });
 
   it('breaking the wall a flight is about to hit relaunches it {cause: block}; no wall bounce follows (PR #91 review)', async () => {

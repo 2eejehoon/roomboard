@@ -76,7 +76,8 @@ spec의 이름 ↔ 코드 키. 값은 spec과 research R8의 초기값이다. 00
 - 다시 쓰기 시간은 계열마다가 아니라 **하나**다(004 data-model의 기술별 `cooldownUntil`, PR #84 리뷰를 006이 넓힘). FR-016의 "앞 기술의 남은 다시 쓰기 시간 없이"와 엣지 케이스
   "늦은 캔슬은 그 기술의 다시 쓰기 시간이 끝난 뒤에 나간다"는 앞 기술이 다음 기술을 막을 때만 뜻이 있다. 그래서 헛친 강펀치(0.8초)는 잽도 막는다(헛치면 틈이 생김).
   캔슬이 아끼는 시간은 앞 기술의 다시 쓰기 시간(잽 → 강이면 0.35초)이다.
-- attachment는 2KB를 넘지 않는다(워커 런타임 상한, research R3). 가장 큰 fighter(궤적·콤보 상태 모두 있음)의 JSON 길이를 단위 테스트로 잰다.
+- attachment는 직렬화 크기 16,384바이트를 넘지 않는다(Cloudflare `serializeAttachment` 상한, research R3). attachment 전체(`peerId`·`connectedAt`·participant, 모든 fighter 필드를 채움)를
+  `node:v8` `serialize`로 단위 테스트가 잰다(`tests/core/brawl/attachment.test.ts`, 2026-11-30 기준 863바이트).
 
 ## 콤보 상태 ComboState (`src/core/brawl/combo.ts`, 맞는 사람의 `fighter.combo`)
 

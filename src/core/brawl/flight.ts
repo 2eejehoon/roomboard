@@ -37,7 +37,8 @@ function firstBlock(arena: Arena, grid: Grid, a: Vec3, b: Vec3): Hit | null {
   }
 }
 
-function onGround(arena: Arena, grid: Grid, p: Vec3): boolean {
+// Standing on a block top: the feet exactly on a cell boundary over a block (also "not in the air", 006 R6).
+export function onGround(arena: Arena, grid: Grid, p: Vec3): boolean {
   const y = (p[1] - arena.origin[1]) / arena.cellSize;
   const cx = Math.floor((p[0] - arena.origin[0]) / arena.cellSize);
   const cz = Math.floor((p[2] - arena.origin[2]) / arena.cellSize);
@@ -72,7 +73,7 @@ export function simulate(launch: Launch, grid: Grid, arena: Arena, t: Tuning): F
       v[0] *= left / speed;
       v[2] *= left / speed;
       sliding = onGround(arena, grid, p);
-    } else v[1] -= t.gravity * dt;
+    } else v[1] -= t.gravity * (launch.g ?? 1) * dt;
   }
 }
 
@@ -101,7 +102,8 @@ export type WallHit = { result: 'bounce' | 'break' | 'tech'; launch: Launch | nu
 // The strength is the flight's starting one.
 export function hitWall(launch: Launch, end: FlightEnd, kind: BlockKind, guardPressedAt: number | null, damage: number, t: Tuning): WallHit {
   const s = launch.s;
-  const from = { t: Math.round(end.t), p: end.p.map((x) => roundTo(x, t.precision.p)) as Vec3, cause: 'wall' as const };
+  // A wall keeps the flight's gravity scale (006 R5).
+  const from = { t: Math.round(end.t), p: end.p.map((x) => roundTo(x, t.precision.p)) as Vec3, cause: 'wall' as const, ...(launch.g !== undefined && { g: launch.g }) };
   const v = end.v!;
   if (s >= t.wall.breakAt[kind]) return { result: 'break', launch: { ...from, v: v.map((x) => roundTo(x, t.precision.v) + 0) as Vec3, s }, damage };
   if (guardPressedAt !== null && guardPressedAt <= end.t && end.t - guardPressedAt <= t.wall.techWindowMs) return { result: 'tech', launch: null, damage };

@@ -1,9 +1,11 @@
 // Damage, knockback strength, hitstun, hitstop, guard (FR-002, FR-003, FR-010, FR-020) and the launch velocity (FR-004, R3).
 import type { Vec3 } from '../themes.ts';
+import type { MoveId } from './moves.ts';
 import type { Tuning } from './tuning.ts';
 
-export type SkillId = 'jab1' | 'jab2' | 'jab3' | 'smash' | 'throw';
-export type HitInput = { before: number; skill: SkillId; chargeMs: number; guarded: boolean };
+export type SkillId = MoveId;
+// cancelled: the move came out of a cancel (006 FR-016), its hitstop + cancel.hitstopBonusMs (FR-024).
+export type HitInput = { before: number; skill: SkillId; chargeMs: number; guarded: boolean; cancelled?: boolean };
 export type HitResult = { damage: number; strength: number; hitstopMs: number; hitstunMs: number };
 
 const chargeOf = (chargeMs: number, t: Tuning) => Math.min(chargeMs, t.smashChargeMs) / t.smashChargeMs;
@@ -15,18 +17,34 @@ function skillDamage(skill: SkillId, chargeMs: number, t: Tuning): number {
   return min + (max - min) * chargeOf(chargeMs, t);
 }
 
-export function resolveHit({ before, skill, chargeMs, guarded }: HitInput, t: Tuning): HitResult {
+// Finishers stop the longest at any strength (004 FR-020, 006 FR-006·FR-019·FR-024).
+const FINISHERS: readonly SkillId[] = ['jab3', 'push', 'rise', 'lowSweep'];
+// The ground chain hits that chainSpeedScale slows inside a window (R7).
+const CHAIN: readonly SkillId[] = ['jab1', 'jab2', 'jab3', 'lowKick'];
+
+export function resolveHit({ before, skill, chargeMs, guarded, cancelled }: HitInput, t: Tuning): HitResult {
   const { base, growth } = t.skills[skill];
   const keep = 1 - t.guard.reduction;
   const dealt = skillDamage(skill, chargeMs, t) * (guarded ? keep : 1);
   const total = Math.min(t.damageMax, before + dealt);
   const strength = (base + total * growth * (t.weightBase / t.weight)) * (guarded ? keep : 1);
-  const finisher = skill === 'jab3' || (skill === 'smash' && chargeOf(chargeMs, t) === 1) || strength >= t.hitstop.finisherStrength;
-  const hitstopMs = finisher ? t.hitstop.maxMs : Math.round(Math.min(t.hitstop.maxMs, t.hitstop.minMs + strength * t.hitstop.msPerStrength));
+  const finisher = FINISHERS.includes(skill) || (skill === 'smash' && chargeOf(chargeMs, t) === 1) || strength >= t.hitstop.finisherStrength;
+  const stop =
+    skill === 'dash'
+      ? t.hitstop.specialMs
+      : skill === 'quake'
+        ? t.hitstop.superMs
+        : finisher
+          ? t.hitstop.maxMs
+          : Math.round(Math.min(t.hitstop.maxMs, t.hitstop.minMs + strength * t.hitstop.msPerStrength));
+  const hitstopMs = stop + (cancelled ? t.cancel.hitstopBonusMs : 0);
   const hitstunMs = Math.max(hitstopMs, Math.round(Math.min(t.hitstunMaxMs, strength * t.hitstunMsPerStrength)));
   // Kept exact: rounding the stored % would add a full 1% per guarded jab (FR-010). Messages round it.
   return { damage: total, strength, hitstopMs, hitstunMs };
 }
+
+// Inside an open combo window a ground chain hit pushes slower, so the next one still reaches (R7). Only v: s, stuns and walls keep it.
+export const chainSpeedScale = (skill: SkillId, inWindow: boolean, t: Tuning) => (inWindow && CHAIN.includes(skill) ? t.combo.chainSpeedScale : 1);
 
 // The horizontal unit direction for a yaw r (models face +z).
 export const facingDir = (r: number): [number, number] => [Math.sin(r), Math.cos(r)];

@@ -41,16 +41,23 @@
 
 ### Tests (먼저 작성, 실패 확인)
 
-- [ ] T005 [P] `tests/core/brawl/moves.test.ts`(FR-001·002·005·006): `moveOf(button, dir, airborne, chain)` 표 전체. 땅: 약 → jab1(연속기 단계는 chain), 아래 + 약 → lowKick,
+- [x] T005 [P] `tests/core/brawl/moves.test.ts`(FR-001·002·005·006): `moveOf(button, dir, airborne, chain)` 표 전체. 땅: 약 → jab1(연속기 단계는 chain), 아래 + 약 → lowKick,
   강 → smash, 위 + 강 → launcher, 아래 + 강 → sweep, 잡기 → throw, 필살 → dash, 위 + 필살 → quake, 앞·뒤 + 버튼은 방향 없음과 같음. 공중: 약·아래 + 약 → airJab, 강 → airSmash,
   위 + 강 → airLauncher, 아래 + 강 → spike, 필살 → dash, 잡기·위 + 필살 → null. 연속기 2·3타 다음 이음 간격 안: 앞·위·아래 + 약 → push·rise·lowSweep, 방향 없음 → 다음 단계, 3타 다음 방향 없음 → 새 jab1(4타째는 분기만).
-- [ ] T006 [P] `tests/core/brawl/posture.test.ts`(FR-013·014, R4): 아래 **표 P**의 16칸 + 정면 밖 "막음"은 맞음 + 날아가는 사람은 서 있음 + 경직 중 받은 `crouch`는 자세를 바꾸지 않음.
+  → 실패 확인: `moves.ts`가 없어 모듈을 찾지 못함.
+- [x] T006 [P] `tests/core/brawl/posture.test.ts`(FR-013·014, R4): 아래 **표 P**의 16칸 + 정면 밖 "막음"은 맞음 + 날아가는 사람은 서 있음 + 경직 중 받은 `crouch`는 자세를 바꾸지 않음.
   범위: 직선은 수직 거리 0.5m 이하(0.5 맞음, 0.51 빗나감), 옆걸음 1칸 뒤 빗나감, 넓은은 앞쪽 반(옆 90° 맞음, 뒤 빗나감), 사방은 뒤도 맞지만 공중의 사람(궤적·발 아래 빈칸)은 빗나감.
-- [ ] T007 [P] `tests/core/brawl/flight.test.ts`에 더함(FR-008, R5): `g` 없음 = 1과 모든 점이 같음, `g` = 2면 같은 시각의 낙하량이 두 배(간격 계산 그대로), 두 번 돌려 같은 점.
-- [ ] T008 [P] `tests/worker/room-do.test.ts`에 더함(R3): `room-do.ts`가 쓰는 attachment 전체(`peerId`·`connectedAt`·participant: 신원·자세·fighter)를 가장 크게(궤적·콤보 상태·캔슬·추격·게이지 모두, 피해 999.99…, 긴 닉네임) 만들어 `node:v8` `serialize` 길이 < 2048.
-- [ ] T009 [P] `tests/core/brawl/knockback.test.ts`에 더함(FR-006·FR-024, R7): 분기 마무리(push·rise·lowSweep)는 0%에서도 타격 정지 150(마무리, 004 FR-020의 세기 공식 64가 아님), 필살 200·초필살 300, 캔슬로 나간 기술 + 30(마무리 150이면 180). 연속기 속도 계수는 창 안 타격의 `v`에만(같은 입력의 `s`·경직·타격 정지는 계수 1과 같음, 창을 여는 첫 타는 계수 1).
-- [ ] T010 [P] `tests/core/brawl/combo.test.ts`(FR-010·011·012·021·023, SC-003·SC-004): 아래 **표 C** 전부와 **속성 테스트 S**. 시각은 ms, 첫 타격 0. `comboHit`만 부른다(순수 함수).
+  → 실패 확인: `posture.ts`·`setCrouch`가 없어 모듈을 찾지 못함.
+- [x] T007 [P] `tests/core/brawl/flight.test.ts`에 더함(FR-008, R5): `g` 없음 = 1과 모든 점이 같음, `g` = 2면 같은 시각의 낙하량이 두 배(간격 계산 그대로), 두 번 돌려 같은 점.
+  → 실패 확인: `simulate`가 `g`를 무시해 20번째 간격의 낙하량이 0.25(기대 0.5).
+- [x] T008 [P] `tests/worker/room-do.test.ts`에 더함(R3): `room-do.ts`가 쓰는 attachment 전체(`peerId`·`connectedAt`·participant: 신원·자세·fighter)를 가장 크게(궤적·콤보 상태·캔슬·추격·게이지 모두, 피해 999.99…, 긴 닉네임) 만들어 `node:v8` `serialize` 길이 < 16,384(Cloudflare 문서 상한, research R3).
+  → 워커 테스트 풀(workerd)에는 `nodejs_compat`이 없어 `node:v8`을 못 쓰므로 `tests/core/brawl/attachment.test.ts`에 둔다. 2KB는 plan 때 잘못 적은 상한이었다(문서는 16,384바이트, research R3를 고침).
+    측정 863바이트. 실패 확인: Phase 1의 `fighter.ts`(9ab0b6e)로 돌리면 fighter 키 목록이 17개 대 22개로 달라 실패(테스트가 채운 `readyAt`·`chain`·`crouching`·`gauge`·`combo`가 없음). 크기 검사 자체는 처음부터 상한 안이다.
+- [x] T009 [P] `tests/core/brawl/knockback.test.ts`에 더함(FR-006·FR-024, R7): 분기 마무리(push·rise·lowSweep)는 0%에서도 타격 정지 150(마무리, 004 FR-020의 세기 공식 64가 아님), 필살 200·초필살 300, 캔슬로 나간 기술 + 30(마무리 150이면 180). 연속기 속도 계수는 창 안 타격의 `v`에만(같은 입력의 `s`·경직·타격 정지는 계수 1과 같음, 창을 여는 첫 타는 계수 1).
+  → 실패 확인: push 타격 정지 67(기대 150), dash 120(기대 200), 캔슬 smash 112(기대 142), `chainSpeedScale` 없음.
+- [x] T010 [P] `tests/core/brawl/combo.test.ts`(FR-010·011·012·021·023, SC-003·SC-004): 아래 **표 C** 전부와 **속성 테스트 S**. 시각은 ms, 첫 타격 0. `comboHit`만 부른다(순수 함수).
   "경직"은 타격 시각부터의 ms, 콤보 기술은 jab, 단발은 캔슬 없는 smash(0%, s = 20.4, 타격 정지 112, 004 경직 300). 실패 확인.
+  → 실패 확인: `combo.ts`가 없어 모듈을 찾지 못함. C1의 "350 간격"은 7타 경직 319보다 길어 8타가 창 밖이 되므로(2100 + 319 < 2450) 표의 다른 기대(real 1~8, "앞 타의 경직 안")에 맞게 300 간격으로 고쳤다(data-model 규칙은 그대로).
 
 **표 P — 자세 × 판정 (FR-013)**
 
@@ -65,7 +72,7 @@
 
 | # | 시나리오 | 기대 |
 |---|---|---|
-| C1 | jab 8번, 각 타가 앞 타의 경직 안(350 간격) | N 1~8, real 1~8, 경직 600·540·486·437·394·354·319, 8타 경직 = 그 타격 정지 |
+| C1 | jab 8번, 각 타가 앞 타의 경직 안(300 간격, 7타 경직 319보다 짧게) | N 1~8, real 1~8, 경직 600·540·486·437·394·354·319, 8타 경직 = 그 타격 정지 |
 | C2 | C1의 8타(시각 T, 타격 정지 h) 뒤 | 창은 T + h에 닫힘, `invulnUntil` = T + h + 500. T + h + 499의 타격은 맞지 않음(무적). T + h + 500 → N 6·real 1·경직 354, 이어 N 7(319)·N 8(상한, 다시 무적) = 무적 뒤 3타만에 상한 |
 | C3 | 7타에서 멈춤(창은 c = t7 + 319에 닫힘), c + 999에 jab | N 8(상한, 경직 = 타격 정지), real 1, "N HIT" 없음(real < 2) |
 | C4 | C3과 같고 c + 1000에 jab | N 1, real 1, 경직 600(보호는 미만: 1000은 밖) |
@@ -95,14 +102,18 @@
 
 ### Implementation
 
-- [ ] T011 `src/core/brawl/moves.ts`, `posture.ts`: T005·T006 통과.
-- [ ] T012 `src/core/brawl/combo.ts`: `ComboState`, `comboHit`(data-model 1~5), 띄우기·바닥 튕김 횟수, 중력 배율. `flight.ts`의 `gravity × (g ?? 1)`, `knockback.ts`의 타격 정지·속도 계수. T007·T009·T010 통과.
-- [ ] T013 [P] `tests/core/brawl/brawl-session.test.ts`에 더함(R7): 0% 상대 1m 앞, 제자리에서 jab·jab·jab·push(350 간격)가 모두 닿는다(각 타 판정 위치가 1.5m 안: 1.06·1.07·1.18m).
+- [x] T011 `src/core/brawl/moves.ts`, `posture.ts`: T005·T006 통과.
+- [x] T012 `src/core/brawl/combo.ts`: `ComboState`, `comboHit`(data-model 1~5), 띄우기·바닥 튕김 횟수, 중력 배율. `flight.ts`의 `gravity × (g ?? 1)`, `knockback.ts`의 타격 정지·속도 계수. T007·T009·T010 통과.
+- [x] T013 [P] `tests/core/brawl/brawl-session.test.ts`에 더함(R7): 0% 상대 1m 앞, 제자리에서 jab·jab·jab·push(350 간격)가 모두 닿는다(각 타 판정 위치가 1.5m 안: 1.06·1.07·1.18m).
   계수 1인 `TUNING` 사본이면 4타가 빗나간다(값이 바뀌면 같이 바뀌게). 혼자 맞힌 잽의 밀림은 004 값 그대로(004 flight·feel 테스트가 그대로 통과). 실패 확인.
-- [ ] T014 `src/core/brawl/fighter.ts`·`brawl-session.ts`: `skill {k, d}` → `moveOf` → 허용 검사(다시 쓰기 시간·캔슬·게이지·공중) → 범위(직선·넓은·사방) → 자세 → `resolveHit` → `comboHit` → 게이지 →
+  → 실패 확인: 004 다시 쓰기 시간(타격 정지 뒤부터)이 350의 2타를 거부해 `swing`이 오지 않음. 그래서 FR-005의 "타격 시각부터"를 T014에서 구현했다(T018의 기대는 `fighter.test.ts`에 먼저 들어감).
+- [x] T014 `src/core/brawl/fighter.ts`·`brawl-session.ts`: `skill {k, d}` → `moveOf` → 허용 검사(다시 쓰기 시간·캔슬·게이지·공중) → 범위(직선·넓은·사방) → 자세 → `resolveHit` → `comboHit` → 게이지 →
   `swing`(`move`, `gauge`, `hits[].height·stunMs·real·gauge`). 막음·빗나감 처리, 앉기(`move.a`). 다시 쓰기 시간 하나(data-model `readyAt`): 004 "헛친 강펀치는 잽을 막지 않음"(PR #84) 테스트는 006 규칙(막음)으로 바꾸고, 같은 PR에서 004 data-model의 `cooldownUntil` 행을 006 data-model `readyAt`으로 고친다(본문은 항상 최신).
   직선(R4) 때문에 004 단위·E2E 중 옆으로 비켜 선 사람을 잽으로 맞히던 경우는 직선 안으로 옮기고, E2E를 바꾸면 PR에 FR-014 때문이라고 적는다(SC-006).
   T013과 기존 brawl-session·worker 테스트 통과.
+  → 공중 판정은 지금 위치의 발 아래 블록으로 한다(research R6를 고침: 윗면을 미끄러지는 사람은 땅). 004 US1-7 "잽 뒤 반격" 테스트는 006 FR-012대로 단발 강펀치로 바꾸고, 혼자 맞힌 잽은 콤보 경직 600을 확인한다.
+    벽 낙법은 열린 콤보 창을 그 시각에 닫고(C18, `cutStun`), 벽 튕김·뚫림과 블록 재발사 궤적은 `g`를 이어받는다(data-model). 둘 다 테스트를 먼저 더해 실패를 확인했다(창 `until` 20600 그대로, `g` undefined).
+    캔슬·게이지 소비·필살(`special`)은 Phase 7·8(T029·T032)에서 한다. 그때까지 서버는 `special`을 무시한다. 게이지는 쌓기만 한다(넉아웃 뒤 남기기는 T029).
 
 **Checkpoint**: 서버가 006 판정을 한다. 화면은 004 버튼만 보내므로 그대로 동작한다.
 
