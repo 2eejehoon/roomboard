@@ -2,14 +2,15 @@ import type { Page } from '@playwright/test';
 
 // 007 research R1: counts what each frame asks of the GPU from the page's own WebGL2 calls (no app hook, so a production
 // build measures the same way). Install with page.addInitScript(probe) before the page starts; read with sample(page, ms).
-// Draws to the default framebuffer are the main pass, to any other (the shadow map) the shadow pass.
-export type Stats = { mainDraws: number; shadowDraws: number; mainTris: number; shadowTris: number; textures: number; textureMB: number; frameP50: number; frameP95: number; longTaskMs: number };
+// Draws to the default framebuffer are the main pass, to any other (the shadow map) the shadow pass. uploadBytes is the
+// largest single frame's buffer upload in the window.
+export type Stats = { mainDraws: number; shadowDraws: number; mainTris: number; shadowTris: number; uploadBytes: number; textures: number; textureMB: number; frameP50: number; frameP95: number; longTaskMs: number };
 type Probe = { __scene: { sample(ms: number): Promise<Stats> } };
 
 export function probe() {
   const gl = WebGL2RenderingContext.prototype;
   let offscreen = false;
-  const frame = { mainDraws: 0, shadowDraws: 0, mainTris: 0, shadowTris: 0 };
+  const frame = { mainDraws: 0, shadowDraws: 0, mainTris: 0, shadowTris: 0, uploadBytes: 0 };
   const draw = (count: number, instances = 1) => {
     const tris = Math.floor(count / 3) * instances;
     if (offscreen) [frame.shadowDraws, frame.shadowTris] = [frame.shadowDraws + 1, frame.shadowTris + tris];
@@ -27,6 +28,14 @@ export function probe() {
   wrap('drawArrays', (_m, _first, count) => draw(count));
   wrap('drawElementsInstanced', (_m, count, _t, _o, n) => draw(count, n));
   wrap('drawArraysInstanced', (_m, _first, count, n) => draw(count, n));
+  // 007 R3: vertex and instance data sent to the GPU, so a block change shows what it re-uploads even where frame time hides it.
+  // bufferSubData(target, dstOffset, src, srcOffset?, length?): offset and length count elements of src.
+  wrap('bufferData', (...a: unknown[]) => void (frame.uploadBytes += typeof a[1] === 'number' ? a[1] : ((a[1] as ArrayBufferView | null)?.byteLength ?? 0)));
+  wrap('bufferSubData', (...a: unknown[]) => {
+    const [src, from = 0, length] = a.slice(2) as [ArrayBufferView & { BYTES_PER_ELEMENT?: number }, number?, number?];
+    const per = src.BYTES_PER_ELEMENT ?? 1;
+    frame.uploadBytes += length ? length * per : src.byteLength - from * per;
+  });
   // Texture memory: RGBA8 assumed (4 bytes a texel, mip chains ignored); a compressed upload counts its own byte length.
   const textures = new Map<WebGLTexture, number>();
   let bound: WebGLTexture | null = null;
@@ -51,13 +60,14 @@ export function probe() {
         const end = performance.now() + ms;
         const tick = (at: number) => {
           frames.push({ ...frame, at });
-          Object.assign(frame, { mainDraws: 0, shadowDraws: 0, mainTris: 0, shadowTris: 0 });
+          Object.assign(frame, { mainDraws: 0, shadowDraws: 0, mainTris: 0, shadowTris: 0, uploadBytes: 0 });
           if (at < end) return requestAnimationFrame(tick);
           const counted = frames.slice(1); // the first holds draws from before the window
           const median = (k: keyof typeof frame) => pct(counted.map((f) => f[k]), 0.5);
           const gaps = counted.map((f, i) => f.at - frames[i]!.at);
           resolve({
             mainDraws: median('mainDraws'), shadowDraws: median('shadowDraws'), mainTris: median('mainTris'), shadowTris: median('shadowTris'),
+            uploadBytes: Math.max(0, ...counted.map((f) => f.uploadBytes)),
             textures: textures.size, textureMB: +([...textures.values()].reduce((s, b) => s + b, 0) / 2 ** 20).toFixed(2),
             frameP50: +pct(gaps, 0.5).toFixed(1), frameP95: +pct(gaps, 0.95).toFixed(1),
             longTaskMs: Math.round(longTasks.slice(lt0).reduce((s, d) => s + d, 0)),

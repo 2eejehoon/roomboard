@@ -17,6 +17,8 @@ export function installTestHooks(store: RoomStore, socket: RoomSocket): void {
       // US2: the hitstop end, trail and % colour this screen derives from the server values (FR-024).
       feel: (peerId: string) => feel(store.getState().brawl, peerId),
       swingsShown: () => swingsShown,
+      // 007 scene budget: a block change shown on this screen only (as if the server sent it), to fill or change the arena.
+      block: (cell: [number, number, number], kind: 'dirt' | 'stone' | null, hp: number) => store.apply({ t: 'block', cell, kind, hp, at: 0 }),
     };
   }
 }

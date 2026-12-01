@@ -7,5 +7,6 @@ export const BUDGET = {
   arenaTris: { row: '경기장 시점 삼각형', defaultBlockTris: 30_000, filledBlockTris: 60_000, filledBlocks: 2000, islandTris: 15_000 },
   shadow: { row: '그림자 패스', touchMap: 1024, pointerMap: 2048 },
   everyone: { row: '전체(20명 경기장)', mainDraws: 100, mainTris: 150_000 },
+  blockChange: { row: '20명 블록 변경', uploadKB: 1 },
   textures: { row: '텍스처', maxAtlas: 1024, uncompressedAtlas: 512, gpuMB: 24 },
 } as const;

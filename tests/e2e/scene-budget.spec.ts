@@ -1,18 +1,22 @@
 import { expect } from '@playwright/test';
 import { THEME_IDS, THEMES } from '../../src/core/themes.ts';
 import { LOOKS } from '../../src/client/brawl/looks.ts';
+import { makeArena } from '../../src/core/brawl/arena.ts';
+import { TUNING } from '../../src/core/brawl/tuning.ts';
 import { BUDGET } from '../bench/perf-scene/budget.ts';
 import { probe, sample, type Stats } from '../bench/perf-scene/probe.ts';
 import { enter, move, newPage, state, test, themeRoom } from './helpers.ts';
+import type { Page } from '@playwright/test';
 
 // 007 FR-015, research R7: the scene budget's GPU-independent rows on every PR. Draw calls, triangles and texture memory do not
 // depend on the GPU, so software WebGL gives the real numbers (frame times stay in tests/bench/perf-scene and ?perf).
 // Rows not enforced yet: the room view's shadow draws (≤ 40 and ≤ main; the library's bookshelf model is split into many meshes:
-// 46 on 2026-11-30) wait for the new interiors (tasks T043), and the block triangle rows for the block work (T011).
+// 46 on 2026-11-30) wait for the new interiors (tasks T043).
 // That the sun's shadow covers where I am (FR-013) is a unit test of the shadow box (tests/client/map-shadow.test.ts).
 test.skip(({ isMobile }) => !isMobile, 'the budget is set on a phone (1024² shadow map); the mobile project runs it');
 
 const KINDS = Object.keys(LOOKS.blocks).length;
+const BASE = makeArena(TUNING).defaultBlocks.length; // the default arena's floor
 // My own avatar, the character share (005's budget): its draws are not the map's. Today's model draws 2.
 const AVATAR_DRAWS = 2;
 
@@ -45,8 +49,36 @@ test('007 scene budget per view', async ({ browser }) => {
     check(`${themeId} arena`, 'shadow draws over main', arena.shadowDraws, arena.mainDraws);
     check(`${themeId} arena`, 'shadow triangles over main', arena.shadowTris, arena.mainTris);
     check(`${themeId} arena`, 'texture MB', arena.textureMB, BUDGET.textures.gpuMB);
+    if (themeId === THEME_IDS[0]) await blockRows(page, arena, check, views);
     await page.context().close();
   }
   console.log(`007 scene budget ${JSON.stringify(views)}`);
   expect(over, 'views over the 007 scene budget').toEqual([]);
 });
+
+type Block = (cell: number[], kind: 'dirt' | 'stone' | null, hp: number) => void;
+const block = (page: Page, cells: number[][], kind: 'dirt' | 'stone' | null = 'dirt') =>
+  page.evaluate(([cells, kind]) => {
+    for (const c of cells as number[][]) (window as unknown as { __roomboard: { block: Block } }).__roomboard.block(c, kind as 'dirt', 1);
+  }, [cells, kind] as const);
+
+// FR-007~009, research R3, on the first theme's arena (blocks look the same in every theme): one block change uploads only
+// its instance; 2,000 blocks stay in one draw a kind and 30 triangles a block. The changes are this screen's only (test hook).
+async function blockRows(page: Page, arena: Stats, check: (v: string, i: string, value: number, limit: number) => void, views: Record<string, Stats>) {
+  const changing = sample(page, 1500);
+  await page.waitForTimeout(500);
+  await block(page, [[12, 5, 12]]);
+  const one = (views['one block change'] = await changing);
+  check('one block change', 'uploaded bytes', one.uploadBytes, BUDGET.blockChange.uploadKB * 1024);
+
+  // Up to 2,000 blocks, above everyone's heads so no body is pushed out of the arena.
+  const { filledBlocks, filledBlockTris } = BUDGET.arenaTris;
+  const cells: number[][] = [];
+  for (let y = 5; cells.length < filledBlocks - BASE; y++) for (let x = 0; x < 24; x++) for (let z = 0; z < 24; z++) cells.push([x, y, z]);
+  await block(page, cells.slice(0, filledBlocks - BASE));
+  await page.waitForTimeout(1000);
+  const full = (views[`${filledBlocks} blocks`] = await sample(page, 2000));
+  check(`${filledBlocks} blocks`, 'main draws', full.mainDraws, KINDS + BUDGET.arena.islandDraws + AVATAR_DRAWS);
+  check(`${filledBlocks} blocks`, 'triangles a block', Math.round((full.mainTris - arena.mainTris) / (filledBlocks - BASE)), filledBlockTris / filledBlocks);
+  check(`${filledBlocks} blocks`, 'shadow draws over main', full.shadowDraws, full.mainDraws);
+}

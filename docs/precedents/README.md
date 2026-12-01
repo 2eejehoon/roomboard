@@ -73,6 +73,7 @@
 | [2026-11-29-skills-combos-plan](2026-11-29-skills-combos-plan.md) | 006 plan: 판정 부하 측정으로 20명 그대로, 콤보 창은 시각만, 프로토콜 v3, 연속기 속도 계수 | 유효 |
 | [2026-11-30-skills-combos-judgement](2026-11-30-skills-combos-judgement.md) | 006 Phase 2 판정: attachment 상한 16KB, 공중은 지금 위치, 표 C1은 300 간격 | 유효 |
 | [2026-11-30-self-made-map-plan](2026-11-30-self-made-map-plan.md) | 007 plan: 블록·섬은 런타임 코드 지오메트리, 있는 곳만 그리기, 예산은 PR 검사 | 유효 |
+| [2026-11-30-block-upload-budget](2026-11-30-block-upload-budget.md) | 007 블록 변경 예산: 한 칸 변경에 GPU로 올리는 버퍼 1KB 이하 | 유효 |
 
 ## 판례 쓰는 법
 
