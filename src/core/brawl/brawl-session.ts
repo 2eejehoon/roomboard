@@ -235,6 +235,8 @@ export class BrawlSession {
   private stand(me: Armed, p: Vec3, end: 'land' | 'tech', at: number, members: Participant[]): Outbox {
     [me.pose, me.lastMoveAt] = [{ ...me.pose, p, a: 'idle' }, at];
     [me.fighter.airJumps, me.fighter.airRecovers] = [this.tuning.air.jumps, this.tuning.air.recovers];
+    // Standing up ends a crouch, like pose.a above: a held crouch comes back with the screen's next move (PR #122 review).
+    me.fighter.crouching = false;
     return everyone(members, { t: 'landed', peerId: me.peerId, p, end, at });
   }
 

@@ -62,6 +62,18 @@ describe('BrawlSession: jab, flight, landing (FR-031, R2, R4)', () => {
     });
   });
 
+  // PR #122 review: landing stands me up (pose.a idle), so it ends the crouch too; the 2D screen reads it from pose.a.
+  it('006: landing ends a crouch as it sets pose.a to idle', async () => {
+    const s = await duel();
+    await send(s, 'b', { t: 'move', p: [31.5, 1, 4.5], r: -EAST, a: 'crouch' }, 15_000);
+    expect(s.participant('b')?.fighter?.crouching).toBe(true);
+    const [swing] = msgs(await send(s, 'a', { t: 'skill', k: 'jab', d: 'down' }, 20_000), 'b', 'swing');
+    expect(swing).toMatchObject({ move: 'lowKick', hits: [{ peerId: 'b' }] });
+    s.runEvents(s.nextEventAt()!);
+    expect(s.participant('b')?.pose.a).toBe('idle');
+    expect(s.participant('b')?.fighter?.crouching).toBe(false);
+  });
+
   it('a whiff is an empty hits list and readyAt without a hitstop', async () => {
     const s = await duel();
     await send(s, 'b', { t: 'move', p: [34.5, 1, 4.5], r: 0, a: 'walk' }, 15_000);
