@@ -118,6 +118,17 @@ describe('direction + four buttons (006 US1)', () => {
     ]);
   });
 
+  it('a charge whose release was dropped (let go while flying) does not add a plain smash after up + smash (PR #122 review)', () => {
+    const i = input();
+    i.press('smash'); // hold; the release is forgotten while flying
+    i.press('smash', 'up');
+    i.release('smash');
+    expect(sent).toEqual([
+      { t: 'hold', k: 'smash' },
+      { t: 'skill', k: 'smash', d: 'up', nonce: 's1' },
+    ]);
+  });
+
   it('a jab held through the cooldown keeps the direction of its press', () => {
     const i = input();
     readyAt = 1300;

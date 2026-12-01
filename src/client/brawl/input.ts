@@ -38,7 +38,11 @@ export function createBrawlInput({ send, serverNow, readyAt, show }: Deps) {
       } else if (k === 'smash' && d !== 'up' && d !== 'down') {
         charge = d;
         send({ t: 'hold', k });
-      } else skill(k, d);
+      } else {
+        // An up / down smash ends any charge whose release was dropped (let go while flying, PR #122 review).
+        if (k === 'smash') charge = null;
+        skill(k, d);
+      }
     },
     // Up or down + smash went at press without charging (R3), so its release sends nothing.
     release(k: 'smash') {
