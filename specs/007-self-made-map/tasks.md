@@ -16,7 +16,11 @@
 - 기존 게임의 이름·생김새를 흉내 내지 않는다. 화면 문구는 i18n 키. E2E용 상태 접근은 개발 빌드 전용 훅만(헌법 IV).
 - 한 단위 = 한 PR(`claude/007-...` 브랜치). PR마다 `subscribe_pr_activity` + `enable_pr_auto_merge`(SQUASH). 구현 뒤 `/ponytail:ponytail-review`로 과잉 구현을 걷어낸다.
 - 바꾼 스펙 결정은 판례로 남긴다. 측정 값(기준선 대비)은 해당 항목 끝과 PR 본문에 적는다.
-- CI E2E `us3-brawl-blocks` "a 3D key places too"가 다시 시간 초과로 흔들리면 3D 키 입력 타이밍을 고치는 PR을 따로 낸다(PR #113에서 한 번).
+- CI E2E `us3-brawl-blocks` "a 3D key places too"가 CI에서만 두 번 실패했다(PR #113, #120. 로컬에서는 CPU 20배 감속·60ms 누름도 8/8 성공, 프레임 사이 누름 놓침 가설은 기각).
+  PR #121이 실패 문구에 3D 화면의 `you`와 소켓의 블록·정정 기록을 붙인다. 다시 실패하면 그 문구로 원인을 찾아 따로 PR로 고친다(재실행은 한 번만).
+- 005 스타일 가이드는 main에 있다(`specs/005-own-characters/style-guide.md`, PR #119): 매끈한 면·따뜻한 음영, 텍스처는 없거나 작게, 키·필·림, 캐릭터 키 1.55m,
+  의자 앉는 높이 약 0.42m·카운터 약 0.95m. 생성 도구는 005 plan과 같은 `bpy==5.2.5`(Python 3.13). 005와 합의: 실기기 프레임은 007 `?perf`를 같이 쓰고,
+  005 구현 PR이 캐릭터당 드로우 1이 되면 `scene-budget.spec`의 `AVATAR_DRAWS`(지금 2)를 함께 고친다.
 - 블록·섬·조명(Phase 3~5)은 005 가이드 전에 스펙 기준으로 만들고 가이드가 나오면 T046에서 맞춘다(FR-002). 인테리어·가구(Phase 6)는 005 스타일 가이드 확정 뒤,
   그림자 bias(Phase 7)는 005 캐릭터 GLB가 저장소에 들어온 뒤 시작한다. 그 전에 시작하지 않는다.
 
@@ -99,7 +103,7 @@
 
 ## Phase 7: 그림자 줄무늬 (FR-013a) — 005 캐릭터 GLB가 들어온 뒤
 
-- [ ] T050 [US1] 005 모델로 `SHADOW.bias`·`normalBias`를 맞추고 visual.spec 기준 화면(몸·가구 줄무늬, 발 그림자)으로 확인한다. 값과 화면을 PR에 남긴다.
+- [ ] T050 [US1] 005 모델(`scripts/characters/generate.py`, 사용법은 `scripts/characters/README.md`)로 `SHADOW.bias`·`normalBias`를 맞추고 visual.spec 기준 화면(몸·가구 줄무늬, 발 그림자)으로 확인한다. 값과 화면을 PR에 남긴다.
 
 ## Phase 8: 마무리
 
