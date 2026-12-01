@@ -3,7 +3,7 @@ import { cellKey, type Block, type Grid } from '../../src/core/brawl/arena.ts';
 import { TUNING } from '../../src/core/brawl/tuning.ts';
 import { BLOCK_KINDS } from '../../src/client/brawl/input.ts';
 import { LOOKS } from '../../src/client/brawl/looks.ts';
-import { Matrix4, Vector3 } from 'three';
+import { Matrix4, Vector3, type BufferAttribute } from 'three';
 import { ATLAS, atlasPixels, blockDelta, blockGeometry, blockMeshes, stageOf, tileOf, updateBlocks } from '../../src/client/room/room3d/map/blocks.ts';
 import { BUDGET } from '../bench/perf-scene/budget.ts';
 
@@ -89,11 +89,24 @@ describe('updateBlocks', () => {
     expect(parts.stone.mesh.instanceMatrix.updateRanges).toEqual([{ start: 16, count: 16 }]);
     expect(tile(parts.stone, 1)).toBe(tileOf('stone', 1));
 
+    parts.stone.mesh.instanceMatrix.clearUpdateRanges(); // what three does after it uploads the ranges on a render
     const g3 = grid(b(1, 'stone', 3), b(2, 'stone', 4), b(5, 'dirt', 1));
     updateBlocks(parts, g2, g3, centre);
     expect(parts.stone.cells).toEqual(['2,0,0', '1,0,0']);
     expect([at(parts.stone, 0), at(parts.stone, 1), parts.stone.mesh.count]).toEqual([2, 1, 2]);
     expect(parts.stone.mesh.instanceMatrix.updateRanges).toEqual([{ start: 0, count: 16 }]);
     expect([parts.dirt.mesh.count, at(parts.dirt, 0), tile(parts.dirt, 0)]).toEqual([1, 5, tileOf('dirt', 0)]);
+  });
+
+  it('the first fill uploads the whole buffer; two changes before a render both reach the GPU (PR #124 review)', () => {
+    const parts = blockMeshes(10);
+    const g1 = grid(b(0, 'stone', 4), b(1, 'stone', 4), b(2, 'stone', 4));
+    updateBlocks(parts, new Map(), g1, centre);
+    expect(parts.stone.mesh.instanceMatrix.updateRanges).toEqual([]);
+    const g2 = grid(b(0, 'stone', 3), b(1, 'stone', 4), b(2, 'stone', 4));
+    updateBlocks(parts, g1, g2, centre);
+    updateBlocks(parts, g2, grid(b(0, 'stone', 3), b(1, 'stone', 4), b(2, 'stone', 3)), centre);
+    expect(parts.stone.mesh.instanceMatrix.updateRanges).toEqual([{ start: 0, count: 16 }, { start: 32, count: 16 }]);
+    expect((parts.stone.mesh.geometry.getAttribute('aTile') as BufferAttribute).updateRanges).toEqual([{ start: 0, count: 1 }, { start: 2, count: 1 }]);
   });
 });

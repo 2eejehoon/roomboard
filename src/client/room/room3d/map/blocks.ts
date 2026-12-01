@@ -168,12 +168,13 @@ export function updateBlocks(parts: Record<BlockKind, BlockMesh>, prev: Grid, ne
   for (const [p, at] of touched) {
     p.mesh.count = p.cells.length;
     const tile = p.mesh.geometry.getAttribute('aTile') as InstancedBufferAttribute;
-    p.mesh.instanceMatrix.clearUpdateRanges();
-    tile.clearUpdateRanges();
-    for (const i of at) {
-      p.mesh.instanceMatrix.addUpdateRange(i * 16, 16);
-      tile.addUpdateRange(i, 1);
-    }
+    // Ranges pile up until three uploads them on the next render and clears them itself: two changes in one frame both reach
+    // the GPU. The first fill (nothing shown before) has no ranges, so the whole buffer goes up once.
+    if (prev.size)
+      for (const i of at) {
+        p.mesh.instanceMatrix.addUpdateRange(i * 16, 16);
+        tile.addUpdateRange(i, 1);
+      }
     p.mesh.instanceMatrix.needsUpdate = tile.needsUpdate = true;
   }
 }
