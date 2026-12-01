@@ -11,6 +11,10 @@ export function nextSend(driving: boolean, wasSending: boolean, [vx, vy, vz]: Ve
   return falling ? 'jump' : speed > 3 ? 'run' : 'walk';
 }
 
+// The server ignores move.a during my hitstun (006 FR-003 edge case): a crouch change sent before my stun ended may be lost,
+// so it goes again at the stun's end (PR #122 review). Server times; null = nothing to resend.
+export const resendAt = (changedAt: number | null, stunUntil: number) => (changedAt !== null && changedAt < stunUntil ? stunUntil : null);
+
 // A store pose I did not send: a correction or a new welcome. The server rejects a move that arrives too soon after the last
 // one (validateMove times arrivals), so network jitter can bring a correction a step or two behind me. Snapping back would
 // rubber-band me mid-run; the server takes my next move instead, so resend where I am (the rejected move may have been my last).

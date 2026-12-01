@@ -76,6 +76,20 @@ describe('brawl store (R3)', () => {
     expect(s.getState().brawl.readyAt).toBe(22_385);
   });
 
+  // PR #122 review: the server drops move.a during my hitstun, so the screen keeps when it ends to resend my crouch.
+  it('keeps my hitstun end (at + stunMs of hits on me, the latest), and forgets it when I respawn', () => {
+    const s = store();
+    const onMe = (at: number, stunMs: number) => ({ ...swing(at), peerId: 'b', hits: [{ ...(swing(at) as { hits: object[] }).hits[0], peerId: 'me', stunMs }] }) as ServerMessage;
+    s.apply(swing(20_000), 20_050);
+    expect(s.getState().brawl.stunUntil).toBe(0);
+    s.apply(onMe(21_000, 600), 21_050);
+    expect(s.getState().brawl.stunUntil).toBe(21_600);
+    s.apply(onMe(21_100, 300), 21_150);
+    expect(s.getState().brawl.stunUntil).toBe(21_600);
+    s.apply({ t: 'respawned', peerId: 'me', p: [24, 1, 4], at: 22_000 }, 22_050);
+    expect(s.getState().brawl.stunUntil).toBe(0);
+  });
+
   it('replays the launch with the core flight at the estimated server time', () => {
     const s = store();
     s.apply(swing(20_000), 20_000 + 50);

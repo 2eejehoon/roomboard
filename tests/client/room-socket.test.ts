@@ -219,6 +219,15 @@ describe('move throttle', () => {
     expect(last().moves().map((m) => m.p)).toEqual([[0.5, 0, 4], [0.5, 0, 4]]);
   });
 
+  it('sends the same pose again when forced (a crouch the server dropped during my hitstun, PR #122 review)', () => {
+    const { socket } = joined();
+    socket.move([0.5, 0, 4], 0, 'crouch');
+    vi.advanceTimersByTime(300);
+    socket.move([0.5, 0, 4], 0, 'crouch', undefined, true);
+    vi.advanceTimersByTime(300);
+    expect(last().moves().map((m) => m.a)).toEqual(['crouch', 'crouch']);
+  });
+
   it('drops moves while not connected', () => {
     const { socket } = start();
     socket.move([1, 0, 4], 0, 'walk');

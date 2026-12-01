@@ -22,12 +22,12 @@ import { readShake } from '../../device.ts';
 import { TUNING } from '../../../core/brawl/tuning.ts';
 import { Arena, ARENA, Entrance } from './Arena.tsx';
 import { drawn, fitShadow, SHADOW, shadowArea } from './lights.ts';
-import { feetY, nextSend, onStorePose } from '../send-rule.ts';
+import { feetY, nextSend, onStorePose, resendAt } from '../send-rule.ts';
 import { Avatar, DamageLabel, RemoteAvatar, shadowed, Trail } from './RemoteAvatar.tsx';
 import { TouchControls, type Touch } from './TouchControls.tsx';
 import { swingsShown } from '../../test-hooks.ts';
 
-type Move = (p: Vec3, r: number, a: Pose['a'], d?: [number, number]) => void;
+type Move = (p: Vec3, r: number, a: Pose['a'], d?: [number, number], force?: boolean) => void;
 type Brawl = (msg: BrawlMessage) => void;
 type Control = 'forward' | 'backward' | 'leftward' | 'rightward' | 'jump' | 'run' | 'recover' | 'up' | 'down' | Skill | Build;
 // 004 US3 (FR-015a): block keys, also the touch buttons' ids.
@@ -285,6 +285,8 @@ function Me({ store, move, brawl, avatarId, build, setBuild, touchRef }: MeProps
   const own = useRef(store.getState().you);
   const sending = useRef(false);
   const crouched = useRef(false);
+  // Server time of my last crouch change, until it is known to have landed outside my hitstun (resendAt).
+  const crouchAt = useRef<number | null>(null);
   const [[x, y, z]] = useState(() => store.getState().you?.p ?? [0, 0, 0]);
 
   useFrame(() => {
@@ -371,16 +373,22 @@ function Me({ store, move, brawl, avatarId, build, setBuild, touchRef }: MeProps
     const v = h.currLinVel;
     const driving = !crouch && (keys.forward || keys.backward || keys.leftward || keys.rightward || jump || stick.active);
     let anim = nextSend(driving, sending.current, [v.x, v.y, v.z]);
-    // Every move while crouched says so: the server takes the crouch from the last move.a (006 R3).
-    if (crouch) anim = !crouched.current || sending.current ? 'crouch' : null;
-    else if (crouched.current) anim ??= 'idle';
+    // Every move while crouched says so: the server takes the crouch from the last move.a (006 R3), and drops it during my
+    // hitstun, so a change made before the stun ended goes again then (PR #122 review).
+    const b = store.getState().brawl;
+    const now = serverNow(b, Date.now());
+    const again = resendAt(crouchAt.current, b.stunUntil);
+    const force = again !== null && now >= again;
+    if (crouch) anim = !crouched.current || sending.current || force ? 'crouch' : null;
+    else if (crouched.current || force) anim ??= 'idle';
+    crouchAt.current = crouch !== crouched.current ? now : force ? null : crouchAt.current;
     crouched.current = crouch;
     if (!anim) return;
     sending.current = anim !== 'idle' && anim !== 'crouch';
     const r = euler.setFromQuaternion(h.currQuat).y;
     const p: Vec3 = [h.currPos.x, h.currPos.y - FEET, h.currPos.z];
     const themeId = store.getState().room?.roomData.themeId;
-    move([p[0], themeId ? feetY(p[1], p, THEMES[themeId].bounds) : p[1], p[2]], r, anim, driving ? (facing(v) ?? undefined) : undefined);
+    move([p[0], themeId ? feetY(p[1], p, THEMES[themeId].bounds) : p[1], p[2]], r, anim, driving ? (facing(v) ?? undefined) : undefined, force);
     own.current = store.getState().you;
   });
 

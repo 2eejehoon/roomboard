@@ -1,6 +1,6 @@
 // T047: touch input (screens.md S3 모바일): joystick bottom left, jump bottom right. Camera drag is the canvas's own (Scene).
 import { Joystick, VirtualButton } from 'ecctrl/input';
-import { useRef, type RefObject } from 'react';
+import { useEffect, useRef, type RefObject } from 'react';
 import { pushOf, touchPush, type BrawlInput } from '../../brawl/input.ts';
 import { t } from '../../i18n/t.ts';
 import type { BuildChoice } from './Scene.tsx';
@@ -66,6 +66,12 @@ function MoveButton({ b, touchRef }: { b: (typeof MOVES)[number]; touchRef: RefO
 
 export function TouchControls({ armed, build, touchRef }: { armed: boolean; build: BuildChoice; touchRef: RefObject<Touch> }) {
   const guardY = useRef<number | null>(null);
+  // The guard button goes when I leave the arena, maybe mid-press with no pointerup: let go of its crouch (PR #122 review).
+  useEffect(() => {
+    if (armed) return;
+    guardY.current = null;
+    touchRef.current.crouch = false;
+  }, [armed, touchRef]);
   if (!matchMedia('(pointer: coarse)').matches) return null;
   const crouch = (on: boolean) => {
     touchRef.current.crouch = on;

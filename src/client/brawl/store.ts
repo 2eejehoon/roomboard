@@ -18,6 +18,8 @@ export type BrawlState = {
   blocks: Extract<ServerMessage, { t: 'welcome' }>['arena']['blocks'];
   // When my next move is accepted, in server time (swing.readyAt of my swings: one readyAt for every move, 006 data-model).
   readyAt: number;
+  // When my hitstun ends, in server time (hits[].stunMs on me): the server drops move.a until then (PR #122 review).
+  stunUntil: number;
   // The last few hits and knock-outs, for the 2D live log (FR-033).
   log: LogEntry[];
   // Local time the last hit strong enough to shake arrived (FR-023).
@@ -33,7 +35,7 @@ type Entry =
   | { kind: 'end'; ranks: NonNullable<BrawlState['result']> };
 export type LogEntry = { id: number } & Entry;
 
-export const initialBrawl: BrawlState = { offset: null, fighters: {}, blocks: [], readyAt: 0, log: [], shakeAt: -Infinity, match: null, result: null };
+export const initialBrawl: BrawlState = { offset: null, fighters: {}, blocks: [], readyAt: 0, stunUntil: 0, log: [], shakeAt: -Infinity, match: null, result: null };
 const LOG_SIZE = 5;
 const logged = (s: BrawlState, ...entries: Entry[]): LogEntry[] => {
   let id = s.log.at(-1)?.id ?? 0;
@@ -108,7 +110,8 @@ export function applyBrawl(s: BrawlState, msg: ServerMessage, received: number, 
         fighters = { ...fighters, [h.peerId]: { ...(fighters[h.peerId] ?? blank), damage: h.damage, stopUntil: h.launch.t, ...launched(h.peerId, h.launch) } };
       const log = logged(next, ...msg.hits.map((h) => ({ kind: 'hit' as const, peerId: h.peerId, by: msg.peerId, damage: h.damage })));
       const shakeAt = msg.hits.some((h) => h.launch.s >= LOOKS.shake.strengthFrom) ? received : s.shakeAt;
-      return { ...next, fighters, log, shakeAt, readyAt: msg.peerId === me ? msg.readyAt : s.readyAt };
+      const stunUntil = Math.max(s.stunUntil, ...msg.hits.filter((h) => h.peerId === me).map((h) => msg.at + h.stunMs));
+      return { ...next, fighters, log, shakeAt, stunUntil, readyAt: msg.peerId === me ? msg.readyAt : s.readyAt };
     }
     case 'launch':
       return { ...next, fighters: set(msg.peerId, { ...launched(msg.peerId, msg.launch), ...(msg.wall && { damage: msg.wall.damage }) }) };
@@ -135,7 +138,7 @@ export function applyBrawl(s: BrawlState, msg: ServerMessage, received: number, 
       if (next.match) return { ...next, match: { endsAt: msg.endsAt, players: msg.players } };
       return { ...next, match: { endsAt: msg.endsAt, players: msg.players }, result: null, fighters: atZero(msg.players.map((p) => p.peerId)), log: logged(next, { kind: 'start' }) };
     case 'respawned':
-      return { ...next, fighters: set(msg.peerId, blank), log: logged(next, { kind: 'respawn', peerId: msg.peerId }) };
+      return { ...next, fighters: set(msg.peerId, blank), stunUntil: msg.peerId === me ? 0 : s.stunUntil, log: logged(next, { kind: 'respawn', peerId: msg.peerId }) };
     default:
       return next;
   }

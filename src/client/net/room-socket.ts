@@ -16,7 +16,8 @@ const round = (n: number) => Math.round(n * 100) / 100;
 type Options = { url: string; deviceKey: string; store: RoomStore; WS?: typeof WebSocket; random?: () => number; roomGone?: () => Promise<boolean> };
 // d: the held direction [x, z] (004 move.d, for the throw direction).
 type Dir = [number, number];
-export type RoomSocket = { move(p: Vec3, r: number, a: Pose['a'], d?: Dir): void; chat(text: string): void; brawl(msg: BrawlMessage): void; close(): void };
+// force: send even an unchanged pose (one the server may have dropped).
+export type RoomSocket = { move(p: Vec3, r: number, a: Pose['a'], d?: Dir, force?: boolean): void; chat(text: string): void; brawl(msg: BrawlMessage): void; close(): void };
 
 export function openRoomSocket({ url, deviceKey, store, WS = WebSocket, random = Math.random, roomGone }: Options): RoomSocket {
   let ws: WebSocket;
@@ -80,12 +81,12 @@ export function openRoomSocket({ url, deviceKey, store, WS = WebSocket, random =
 
   connect();
   return {
-    move(p, r, a, d) {
+    move(p, r, a, d, force) {
       if (store.getState().connection !== 'open') return;
       // d stays unrounded: rounding [0.707, 0.707] up would make it longer than 1, which the server rejects.
       const pose = { p: p.map(round) as Vec3, r: round(r), a, ...(d && { d }) };
       store.moveSelf(pose.p, pose.r, a);
-      if (poseKey(pose.p, pose.r, a, pose.d) === sentKey) {
+      if (!force && poseKey(pose.p, pose.r, a, pose.d) === sentKey) {
         pending = null;
         return;
       }

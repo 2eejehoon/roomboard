@@ -7,6 +7,7 @@ import type { BrawlMessage } from '../../../core/brawl/brawl-session.ts';
 import { buildGrid, cellKey, cellOf, inArena, makeArena, type Grid } from '../../../core/brawl/arena.ts';
 import { damageColor } from '../../../core/brawl/feel.ts';
 import { MAX_SPEED } from '../../../core/movement.ts';
+import { resendAt } from '../send-rule.ts';
 import { TUNING } from '../../../core/brawl/tuning.ts';
 import type { Pose } from '../../../core/room-session.ts';
 import type { Vec3 } from '../../../core/themes.ts';
@@ -21,7 +22,7 @@ const [W, H] = ARENA.size;
 const FAINT = 0.4;
 // Facing for each button: r = 0, ±π/2, π (R8); the side view looks along -z, so right is +x.
 const FACE = { left: -Math.PI / 2, right: Math.PI / 2, front: Math.PI, back: 0 } as const;
-type Move = (p: Vec3, r: number, a: Pose['a'], d?: [number, number]) => void;
+type Move = (p: Vec3, r: number, a: Pose['a'], d?: [number, number], force?: boolean) => void;
 // The held direction (FR-028, precedent 2026-11-24-2d-held-direction): [x, z] in the side view's terms, cycled by one button.
 const STEERS = [null, 'left', 'right', 'front', 'back'] as const;
 const STEER_D = { left: [-1, 0], right: [1, 0], front: [0, -1], back: [0, 1] } as const;
@@ -42,12 +43,16 @@ export function ArenaSide({ state, move, brawl }: { state: RoomState; move: Move
   const [dir, setDir] = useState<(typeof SKILL_DIRS)[number]>('none');
   // 006 FR-003: crouching is my pose; every move while crouched keeps it, a step stands me up (no walking crouched).
   const crouching = you.a === 'crouch';
+  // Server time of my last crouch change; one sent before my hitstun ended goes again then (resendAt, PR #122 review).
+  const crouchAt = useRef<number | null>(null);
   const held = (s: typeof steer): [number, number] | undefined => (s ? [...STEER_D[s]] : undefined);
   // A respawn (or an arena reset) makes a new fighter on the server with no held direction: send mine again (PR #101 review).
   const respawned = state.brawl.log.filter((e) => e.kind === 'respawn' && e.peerId === you.peerId).at(-1)?.id;
   const resend = useRef<() => void>(() => {});
+  const again = useRef<() => void>(() => {});
   useEffect(() => {
     resend.current = () => steer && move(you.p, you.r, you.a, held(steer));
+    again.current = () => move(you.p, you.r, you.a, held(steer), true);
   });
   useEffect(() => {
     if (respawned !== undefined) resend.current();
@@ -56,6 +61,16 @@ export function ArenaSide({ state, move, brawl }: { state: RoomState; move: Move
   useEffect(() => {
     live.current = state.brawl;
   });
+  const stunUntil = state.brawl.stunUntil;
+  useEffect(() => {
+    const at = resendAt(crouchAt.current, stunUntil);
+    if (at === null) return;
+    const id = setTimeout(() => {
+      crouchAt.current = null;
+      again.current();
+    }, at - serverNow(live.current, Date.now()));
+    return () => clearTimeout(id);
+  }, [stunUntil, crouching]);
   useEffect(() => {
     const i = createBrawlInput({ send: brawl, serverNow: () => serverNow(live.current, Date.now()), readyAt: () => live.current.readyAt, show: () => {} });
     input.current = i;
@@ -143,7 +158,11 @@ export function ArenaSide({ state, move, brawl }: { state: RoomState; move: Move
         <Button label={t('brawl.throw')} onClick={() => input.current?.press('throw', dir)} />
         {/* 006: the server ignores special until 006 Phase 7·8 (tasks T029·T032). */}
         <Button label={t('brawl.special')} onClick={() => input.current?.press('special', dir)} />
-        <Button label={t(crouching ? 'brawl.stand' : 'brawl.crouch')} variant="secondary" onClick={() => move(you.p, you.r, crouching ? 'idle' : 'crouch', held(steer))} />
+        <Button label={t(crouching ? 'brawl.stand' : 'brawl.crouch')} variant="secondary" onClick={() => {
+            crouchAt.current = serverNow(live.current, Date.now());
+            move(you.p, you.r, crouching ? 'idle' : 'crouch', held(steer));
+          }}
+        />
         {/* Held: pointer or a held key. */}
         <Button
           label={t('brawl.guard')}

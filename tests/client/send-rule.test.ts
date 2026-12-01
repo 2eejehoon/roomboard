@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { feetY, nextSend, onStorePose } from '../../src/client/room/send-rule.ts';
+import { feetY, nextSend, onStorePose, resendAt } from '../../src/client/room/send-rule.ts';
 import { THEMES } from '../../src/core/themes.ts';
 
 // When the 3D scene sends my pose and with which anim (T045). null = send nothing this frame.
@@ -44,5 +44,16 @@ describe('feetY', () => {
   it('does not clamp off the arena edge, which is outside both the room and the arena box', () => {
     expect(feetY(-3, [19.5, -3, 4.5], room)).toBe(-3);
     expect(feetY(0.5, [30, 0.5, 4.5], room)).toBe(0.5);
+  });
+});
+
+// PR #122 review: the server ignores move.a during my hitstun (FR-003 edge case), so a crouch or stand-up sent before my stun
+// ended may be lost; it goes again when the stun ends.
+describe('resendAt', () => {
+  it('resends a crouch change made before my hitstun ended, at its end; nothing otherwise', () => {
+    expect(resendAt(1300, 1600)).toBe(1600);
+    expect(resendAt(1600, 1600)).toBeNull();
+    expect(resendAt(1700, 1600)).toBeNull();
+    expect(resendAt(null, 1600)).toBeNull();
   });
 });
