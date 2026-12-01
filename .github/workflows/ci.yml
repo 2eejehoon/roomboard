@@ -19,6 +19,8 @@ jobs:
       - run: npm run typecheck
       - run: npm run lint
       - run: npm test
+      # 005 FR-020~024 (SC-003): the character file against scripts/characters/budget.json.
+      - run: node scripts/characters/check.mjs
       - run: npm run build
       - run: npm run check:bundle
       - run: npx playwright install --with-deps chromium

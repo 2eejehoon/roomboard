@@ -31,4 +31,14 @@ describe('style.json follows the style guide', () => {
     expect(row('팔')).toContain(`${arm.upper} · ${arm.fore} · ${arm.hand}`);
     expect(row('팔')).toContain(`${arm.downDeg}°`);
   });
+  it('slots fit the vertex colour, and every top shape maps each zone to a colour slot', () => {
+    expect(new Set(style.slots).size).toBe(style.slots.length);
+    expect((style.slots.length - 1) * style.slotStep).toBeLessThanOrEqual(255);
+    const zones = ['sleeveHi', 'sleeveLo', 'forearm', 'zip'];
+    expect(style.slots.slice(-zones.length)).toEqual(zones);
+    for (const shape of style.topShapes) for (const z of zones) expect(style.slots.slice(0, -zones.length), `${shape.name} ${z}`).toContain(shape[z]);
+  });
+  it('shape counts are the FR-010 starting counts (hair 5, top 3)', () => {
+    expect([style.hairStyles.length, style.topShapes.length]).toEqual([5, 3]);
+  });
 });

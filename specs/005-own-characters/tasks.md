@@ -32,15 +32,16 @@
 - [X] T002 [P] `scripts/characters/budget.json`(FR-020~024 값: 합계 1.0MB, 한 사람 0.55MB, LOD0 10,000·LOD1 2,500 삼각형, 텍스처 0장 또는 64×64·8KB 1장, 뼈 24, 재질 1)과
   `scripts/characters/check.mjs`(GLB의 JSON 조각을 직접 읽어(새 의존성 없음) 부위 조합마다 삼각형·재질·뼈·텍스처·바이트를 재고, 넘으면 `<파일> <항목> <값> > <상한>`으로 실패). 측정 기준은 plan "성능 측정" 표.
   `tests/scripts/character-budget.test.ts` 먼저: 예산 표의 숫자가 spec FR-020~024 본문에 있다(007 표 일치 테스트와 같은 방식), 작은 가짜 GLB로 넘는 항목만 실패한다.
-  지금 Quaternius 8개로 돌려 실패를 확인하고(재질 6~7 > 1 예상, research R2) 값을 여기 적는다. CI 연결은 새 파일이 들어오는 T009에서.
+  지금 Quaternius 8개로 돌려 실패를 확인하고(재질 6~7 > 1 예상, research R2) 값을 여기 적는다. CI 연결은 새 파일이 들어오는 T004에서.
   부위는 런타임에 한 메시로 합치므로(`mergeGeometries`) 부위마다 몸과 같은 속성·모양 키 수·뼈 이름 목록인지도 본다.
   - 실패 확인: 모듈 없음 → 작성 뒤 통과, `lod0`을 10001로 바꾸면 표 일치 테스트가 실패. 기준값(2026-12-01): char-01~07 `materials 6 > 1`, char-08 `materials 7 > 1`.
     대표 캐릭터 v2(지금 generate.py, meshopt 뒤)는 통과: 삼각형 9,184, 재질 1, 뼈 21, 모양 키 1, 0.28MB. 생성은 이 컨테이너(Python 3.13.18)에서 약 1분.
 - [X] T003 [P] `scripts/characters/style.json`: style-guide.md의 비율·팔레트(칸마다 색 목록, 장식 세트 4묶음, 고정색)를 옮긴다. `tests/scripts/character-style.test.ts`: style.json의 모든 색이 style-guide.md 표에 있고 칸별 개수가 FR-010 초기 수(피부 6, 머리 7, 윗옷 8, 아래옷 5, 장식 4, 눈 4)와 같다. 실패 확인.
   - 실패 확인: 처음 쓴 행 찾기가 "머리 높이" 행을 잡아 실패 → 칸 이름을 `|`·`(`·`/`까지 맞춰 통과.
-- [ ] T004 `scripts/characters/generate.py`를 부위·팔레트 분리로 바꾼다(research R3):
+- [X] T004 `scripts/characters/generate.py`를 부위·팔레트 분리로 바꾼다(research R3):
   - 정점 색 R = 칸 번호(피부·머리·윗옷·보조·아래옷·장갑·신발·밑창·눈·흰자·동공·속눈썹·입 … 를 `style.json` 순서로, /255), G = 굽은 AO, B = 무늬 세기(머리 광택 띠·볼 터치). 색은 칠하지 않는다.
-  - 출력: `public/assets/characters/body.glb`(몸 + 눈·입·눈썹, 뼈대·깜빡임 모양 키), `hair-0..4.glb`(머리 모양 5, 크라운 스파이크는 모든 모양에 남김), `clips.glb`(동작만, 메시 없음). 모든 부위는 같은 21개 뼈.
+  - 출력: `public/assets/characters/characters.glb` 하나에 메시 `body`(몸 + 눈·입·눈썹, 깜빡임 모양 키), `hair-0..4`(머리 모양 5, 크라운 스파이크는 모든 모양에 남김)와 동작. 모든 메시가 한 skin(21개 뼈).
+    파일을 나누지 않는 이유는 research R3(meshopt 양자화가 파일마다 skin에 구워짐).
   - 윗옷 모양 3(긴소매 지퍼 재킷 / 반소매 / 민소매)은 파일이 아니라 몸의 **구역** 번호 → 칸 매핑이다. 몸 하나를 위팔 위·위팔 아래·아래팔·몸통 앞 가운데(지퍼) 등 구역으로 잘라(bisect) 두고,
     모습의 윗옷 모양이 구역마다 윗옷·보조·피부 칸 중 무엇을 쓸지 uniform으로 정한다. 몸 파일이 하나라 FR-020 합계를 지킨다.
     옷 4mm 부풀림은 모든 모양에서 옷인 구역(몸통·반바지·장갑)에만 남긴다. 이 결정과 이유를 research R3에 적는다(spec FR-010 "윗옷 모양"의 뜻도 같이).
@@ -50,6 +51,11 @@
   - 머리 모양·윗옷 모양 수·이름과 칸·구역 순서는 style.json에서 읽는다. 명령 하나(`generate.py --all <outdir>`)로 전부 만들고 끝에 meshopt를 건다(README 갱신).
   - Python 자체 검사(`generate.py` 끝 `assert`): 몸 + 가장 큰 머리 삼각형 ≤ 10,000, 뼈 21, 칸 번호가 style.json 범위 안.
   - 확인: T002 `check.mjs`가 새 파일에서 통과. 대표 캐릭터 v2 색을 uniform으로 다시 칠해 v2 스크린샷과 나란히 찍어 차이가 없는지 본다(AO·볼·광택 띠).
+  - 결과(2026-12-01): `characters.glb` 0.149MB(몸 8,100 + 머리 1,400씩, 동작 7, 뼈 21, 재질 0·모양 키 1). 몸 정점 13,464 → 약 4,800, meshopt 뒤 R 오차 0. 생성 약 5분.
+    - 부위를 파일마다 나눴더니 meshopt 양자화가 파일마다 skin에 구워져 머리카락이 6cm 내려앉음 → 한 파일·scene 양자화로 바꿈(판례 2026-12-01-character-parts-one-file).
+    - 동작을 모든 채널 강제 샘플링으로 내보내면 JSON이 88KB(동작 7개) → 키를 넣은 채널만 내보내 29KB.
+    - v2와 같은 색으로 나란히 찍어 같음을 확인. 목둘레 어깨 쪽 들쭉날쭉한 피부 조각(v2에도 있음)은 목둘레 옆 평면·진동 평면으로 잘라 곧게 고침. 밝은 옷의 AO 줄무늬는 이웃 평균 두 번으로 줄임.
+    - 미리보기는 PR 5의 셰이더(`characterMaterial`) 초안으로 찍었다. 운영자 판정은 T010 기준 화면에서 받는다.
 - [ ] T005 [P] `src/core/look.ts` + `tests/core/look.test.ts` 먼저(R4, FR-010·011): `lookFor(deviceKey) → Look`(피부·머리 모양·머리 색·윗옷 모양·윗옷 색·아래옷 색·장식 세트·눈 색, 8개 정수).
   `identity.ts`의 해시를 부위마다 다른 접두어로. 칸별 개수는 `src/core/looks-table.ts`(style.json에서 오는 수, 테스트가 style.json과 같은지 본다). 테스트: 같은 키 → 같은 모습, 각 칸 범위, 10만 개 키로 칸별 분포가 고르다(카이제곱),
   FR-011 확률(20명 전부 같음 ≤ 1%, 5명 머리 모양·머리 색·윗옷 색 같음 ≤ 5%)을 조합 수에서 계산해 확인. 실패 확인.
@@ -74,12 +80,12 @@
   `specs/005-own-characters/contracts/websocket.md`(v4: 바뀐 필드와 메시지만)와 `data-model.md`(Look, Part, Palette, Clip, Budget) 작성.
   테스트 먼저: `tests/core/room-session.test.ts`(welcome·peer_joined에 look, 같은 키 같은 look), `tests/core/brawl/brawl-session.test.ts`(stance 세 경우, 경기장 밖·다른 채널은 안 받음, 같은 guard 반복은 한 번). 실패 확인. 옛 v3 클라이언트는 `unsupported_version`.
   PR 본문에 "look·stance는 개인정보 아님(기기 키에서 계산한 모습 번호·경기장 입력 상태)"을 적는다(헌법 II).
-- [ ] T008 [US1] `src/client/room/room3d/Character.tsx`(RemoteAvatar의 `Avatar`를 대체): body + hair-N GLB를 받아 `mergeGeometries`로 한 메시(같은 skeleton, 인스턴스마다 `SkeletonUtils.clone`), `MeshStandardMaterial` 하나에 `onBeforeCompile`로
+- [ ] T008 [US1] `src/client/room/room3d/Character.tsx`(RemoteAvatar의 `Avatar`를 대체): `characters.glb`의 `body` + `hair-N` 메시를 `mergeGeometries`로 한 메시(같은 skeleton, 인스턴스마다 `SkeletonUtils.clone`), `MeshStandardMaterial` 하나에 `onBeforeCompile`로
   정점 색 R → 칸·구역 번호 → (윗옷 모양의 구역 매핑) → `uniform vec3 palette[N]`, G → 따뜻한 AO(style-guide: k = 0.5 + 0.5·ao^0.8, 초록 k^1.2·파랑 k^1.3), B → 무늬 세기, 눈은 AO 없음. 거칠기 0.6·금속 0.
-  같은 모습 조합의 merged 지오메트리는 캐시해서 나눠 쓴다. 동작은 `clips.glb`에서 이동 4개(Idle·Walk·Run·Jump)와 경기장 Stance만 먼저 연결(나머지는 US2). 그림자 받기·드리우기(`shadowed`).
-  파일을 못 받으면 body만으로 기본 모습(Edge Case). 내 모습과 clips를 먼저, 다른 사람 부위는 그 뒤(`useGLTF.preload` 순서, FR-025).
+  같은 모습 조합의 merged 지오메트리는 캐시해서 나눠 쓴다. 동작은 `characters.glb`에서 이동 4개(Idle·Walk·Run·Jump)와 경기장 Stance만 먼저 연결(나머지는 US2). 그림자 받기·드리우기(`shadowed`).
+  파일을 못 받으면 3D 방은 이름표만 보이고 계속 쓸 수 있다(Edge Case). 파일이 하나라 FR-025의 "내 것 먼저"는 방 모델보다 먼저 받는 것으로 지킨다(`useGLTF.preload`).
 - [ ] T009 [US1] FR-042 삭제: `public/assets/characters/char-0*.glb` 8개, `CREDITS.md`의 그 행, `scripts/fetch-assets.sh`·`scripts/assets.sha256`의 캐릭터 줄, `identity.ts`의 `AVATAR_IDS`·`AVATAR_SKINS`·`avatarFor`, `paintSkin`, `AVATAR_SCALE`(새 캐릭터는 UNITS로 맞춘 크기), 클라이언트 상태의 `avatarId`(→ `look`). `CREDITS.md`에 새 파일 행(스크립트·명령).
-  `.github/workflows/ci.yml`에 `node scripts/characters/check.mjs` 단계(npm test 뒤). `tests/e2e/scene-budget.spec.ts`의 `AVATAR_DRAWS`를 1로(주석도 "새 캐릭터 1번"으로).
+  `tests/e2e/scene-budget.spec.ts`의 `AVATAR_DRAWS`를 1로(주석도 "새 캐릭터 1번"으로).
   E2E·단위 테스트에서 `avatarId`를 쓰는 곳을 `look`으로. `npm run typecheck`·`lint`·`test`·E2E 전부 통과.
 - [ ] T010 [US1] 시각 확인과 기준 화면: 개발 서버, 2D 참가자 4명 + 3D 1명을 테마 3개 방에 넣고 `move` 훅으로 배치해 데스크톱·휴대폰 3D를 찍는다. `tests/e2e/visual.spec.ts`에 5명 첫 화면 기준 화면(FR-040 첫 줄, 003 FR-013 방식으로 `test-results/visual/`).
   얼굴 밝기(003 SC-002)·옷 색 구분을 확인해 적는다. 머지 뒤 007 세션(`session_01UR8JdJaxAV3NbdwadWGJcc`)에 "캐릭터 GLB가 main에 있음, AVATAR_DRAWS=1"을 알린다.
@@ -97,7 +103,7 @@
 - [ ] T011 [US2] `generate.py` 동작 추가(style-guide "동작 느낌": 몸통 비틀기 + 반대 손 가드, 첫 프레임이 활성). 이름은 pose.ts `CLIPS`와 같게:
   이동 JumpUp·Air·Land·AirJump·Recover / 004 공격 Jab1·Jab2·Jab3(3타가 가장 큼)·SmashCharge·Smash·Throw / 방어 Guard·Roll / 맞기 HurtLight·HurtHeavy·Fly·Tech·KO·GetUp / 건설 Place /
   006 Crouch·CrouchGuard·Sidestep·LowKick·AirJab·Push·Rise·LowSweep·Launcher·Sweep·AirSmash·AirLauncher·Spike·Dash·Quake·GuardCancel·Burst·Bounce·AirHurt.
-  공격 클립은 active 키 → recover 키 두 구간만(길이는 런타임에 늘림), 30fps로 리샘플해 clips.glb ≤ 0.25MB(FR-020 어림). `tests/scripts/character-clips.test.ts`: clips.glb의 동작 이름 집합 = `CLIPS`. 실패 확인.
+  공격 클립은 active 키 → recover 키 두 구간만(길이는 런타임에 늘림), 키를 넣은 채널만 내보내 `characters.glb` 전체 ≤ 0.55MB(FR-020). `tests/scripts/character-clips.test.ts`: `characters.glb`의 동작 이름 집합 = `CLIPS`. 실패 확인.
   기술마다 활성 자세를 한 장씩 찍어 보고 품질을 맞춘다(관절 꺾임·손 관통 없음).
 - [ ] T012 [US2] `src/client/brawl/store.ts`: `stance` 메시지를 받아 참가자별 자세 시각을 둔다. 마지막 `swing`·맞음·`landed.end`·넉아웃·다시 서기를 참가자별로 pose 입력으로 모은다. `tests/client/brawl-store.test.ts`에 더함 먼저. 실패 확인.
 - [ ] T013 [US2] `Character.tsx`: 매 프레임 `poseOf` → 클립 바꾸기(blendMs, 맞는 동작은 바로), 공격·기술은 `action.time = 단계 진행률 × 구간 길이`로 직접 놓아 조정표 길이를 따른다(믹서 시간에 맡기지 않음). 공중 반복·날아가기 반복.
@@ -115,7 +121,7 @@
 
 **Independent Test**: `characters-perf.spec.ts`가 그리기·삼각형·갱신 시간·LOD 단계를 확인. 미리보기에서 `?perf`로 실기기 프레임.
 
-- [ ] T015 [US3] `generate.py`: LOD1 부위(`body-lod1.glb`, `hair-N-lod1.glb`; Decimate로 합계 ≤ 2,500, 칸 번호는 가장 가까운 LOD0 정점에서 옮겨 실루엣·주 색 유지, 눈은 칠한 면으로 단순화). `check.mjs`에 LOD1 조합 검사 추가.
+- [ ] T015 [US3] `generate.py`: LOD1 부위(같은 파일의 메시 `body-lod1`, `hair-N-lod1`; Decimate로 합계 ≤ 2,500, 칸 번호는 가장 가까운 LOD0 정점에서 옮겨 실루엣·주 색 유지, 눈은 칠한 면으로 단순화). `check.mjs`에 LOD1 조합 검사 추가.
 - [ ] T016 [US3] `src/client/room/room3d/lod.ts` + `tests/client/character-lod.test.ts` 먼저: `lodOf(distance, visibleCount, lowSpec) → { level: 0|1, updateHz: 60|15 }`(12m·25m, 12명 넘고 저사양이면 8m, FR-027). 실패 확인.
   `Character.tsx`가 거리마다 LOD 메시를 바꾸고(같은 skeleton), 25m 밖은 믹서를 1/15초마다 갱신. 저사양 판단은 004의 굵은 포인터(`pointer: coarse`).
 - [ ] T017 [US3] `tests/e2e/characters-perf.spec.ts`(모바일 프로젝트): 20명 방(브라우저 1개 + 2D 가짜 참가자 19, 테스트 훅 `move`로 배치)에서 `renderer.info` 캐릭터 그리기 ≤ 20, 장면 ≤ 150, 삼각형 합 ≤ budget, CDP CPU 4배에서 10초 동안 캐릭터 갱신 p95 ≤ 4ms,

@@ -78,3 +78,12 @@
 캐릭터는 방에 있는 아바타만 받는다(하나 약 0.13~0.2MB, 8개 1.3MB). 가구는 카페 43KB, 도서관 0.17MB, 정원 0.08MB.
 조명 환경은 파일을 받지 않는다(003 research R1, 2026-11-11에 Poly Haven HDRI 테마당 1.6~1.8MB를 뺐다).
 3D 코드 청크(three, R3F, Rapier WASM)는 별도로 gzip 약 1.2MB다.
+
+## 자체 제작 캐릭터 (005)
+
+`characters/characters.glb`(몸·머리 모양·동작)는 `scripts/characters/generate.py`로 만든 자체 제작 파일이다(헌법 제품·품질 제약, 판례 2026-11-27-own-assets).
+다시 만드는 명령: `scripts/characters/README.md`(가상환경에 `bpy==5.2.5`·`scikit-image==0.25.2`, `@gltf-transform/cli@4.5.1`로 meshopt).
+
+| 파일 | 만드는 스크립트 |
+|---|---|
+| `characters/characters.glb` | `.venv-bpy/bin/python scripts/characters/generate.py public/assets/characters` |

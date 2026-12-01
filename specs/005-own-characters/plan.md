@@ -7,8 +7,7 @@
 ## Summary
 
 외부 팩 캐릭터 8종을 저장소의 생성 스크립트(헤드리스 Blender Python)로 만든 오리지널 캐릭터로 바꾼다. 몸·머리 모양·윗옷 모양을
-같은 뼈대(21개)에 붙는 부위 GLB로 만들고, 정점 색에 칸 번호·AO를 넣어 모습(FR-010)의 색을 런타임에 칠한다(R3). 동작은 모든 모습이
-나눠 쓰는 한 벌의 GLB로 따로 받는다. 기술 동작은 선딜·활성·후딜 키 자세를 가진 짧은 클립이고, 재생 길이는 조정표에서 읽는다(FR-014).
+같은 뼈대(21개)에 붙는 부위로 만들어 동작 한 벌과 함께 한 GLB(`characters.glb`)에 담고, 정점 색에 칸 번호·AO를 넣어 모습(FR-010)의 색을 런타임에 칠한다(R3). 기술 동작은 선딜·활성·후딜 키 자세를 가진 짧은 클립이고, 재생 길이는 조정표에서 읽는다(FR-014).
 몸·머리카락은 부호 거리장을 메시화한 한 덩어리다. 스타일은 대표 캐릭터 v2로 확정했다([research.md](research.md) R1, [style-guide.md](style-guide.md)). 성능 예산은 측정 스크립트가 CI에서 확인한다(아래 "성능 측정").
 
 ## Technical Context
@@ -54,8 +53,8 @@ Phase 1 뒤 다시 봄: 위반 없음. 자세 메시지는 프로토콜 변경�
 
 | 항목(FR) | 상한 | 측정 방법 | 어디서 |
 |---|---|---|---|
-| 파일 크기(020) | 모든 캐릭터 파일 합 1.0MB, 한 사람 0.55MB | 생성 뒤 meshopt 압축한 파일 바이트. 한 사람은 몸 + 가장 큰 부위 조합 + 동작 한 벌 | `scripts/characters/check.mjs`, CI |
-| 삼각형(021) | LOD0 10,000, LOD1 2,500 | glTF-Transform `inspect`의 그리는 삼각형 수를 부위 조합마다 합산 | 같은 스크립트 |
+| 파일 크기(020) | 모든 캐릭터 파일 합 1.0MB, 한 사람 0.55MB | 생성 뒤 meshopt 압축한 `characters.glb` 바이트(한 사람도 이 파일을 받는다) | `scripts/characters/check.mjs`, CI |
+| 삼각형(021) | LOD0 10,000, LOD1 2,500 | 몸 + 가장 큰 머리 모양의 삼각형 수(LOD마다), GLB의 accessor에서 | 같은 스크립트 |
 | 텍스처(022) | 없음 또는 팔레트 1장 64×64·8KB | GLB의 이미지 수·크기 | 같은 스크립트 |
 | 뼈(023) | 24 | 스킨의 joints 수 | 같은 스크립트 |
 | 그리기 호출(024) | 캐릭터당 1, 20명 장면 150 | 개발 빌드 테스트 훅이 `renderer.info.render.calls`·`triangles`를 돌려준다. 20명 방(브라우저 1개 + 가짜 참가자 19)에서 잰다 | `tests/e2e/characters-perf.spec.ts`, CI |
@@ -92,7 +91,7 @@ scripts/characters/
 ├── style.json         # 스타일 가이드의 수치(비율·팔레트·외곽선 등), style-guide.md와 같은 값
 ├── budget.json        # 성능 예산(FR-020~024)
 └── check.mjs          # 예산 검사(CI)
-public/assets/characters/   # parts/*.glb, clips.glb, icons/*.png (생성 결과)
+public/assets/characters/   # characters.glb(몸·머리 모양·LOD1·동작), icons/*.png (생성 결과)
 src/core/look.ts            # 기기 키 → 모습 번호 (identity.ts의 avatarFor를 대체)
 src/core/brawl/pose.ts      # 사건·자세 → 동작 이름·단계·진행률 (FR-013~016)
 src/core/protocol.ts        # look 필드, stance 메시지 (v4)

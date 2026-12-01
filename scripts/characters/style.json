@@ -2,23 +2,154 @@
   "source": "specs/005-own-characters/style-guide.md",
   "proportions": {
     "height": 1.55,
-    "z": { "ankle": 0.08, "knee": 0.36, "hip": 0.66, "waist": 0.79, "chest": 0.93, "shoulder": 1.005, "neck": 1.06, "chin": 1.115, "head": 1.315, "top": 1.55 },
+    "z": {
+      "ankle": 0.08,
+      "knee": 0.36,
+      "hip": 0.66,
+      "waist": 0.79,
+      "chest": 0.93,
+      "shoulder": 1.005,
+      "neck": 1.06,
+      "chin": 1.115,
+      "head": 1.315,
+      "top": 1.55
+    },
     "shoulderWidth": 0.31,
-    "arm": { "upper": 0.215, "fore": 0.195, "hand": 0.085, "downDeg": 52 }
+    "arm": {
+      "upper": 0.215,
+      "fore": 0.195,
+      "hand": 0.085,
+      "downDeg": 52
+    }
   },
   "palette": {
-    "skin": ["#ffe2cc", "#f3cfb3", "#e0b08c", "#c98d66", "#a06a48", "#8d5a3b"],
-    "hair": ["#3b2a4a", "#1d1a22", "#5b3a2e", "#f0b84a", "#ece6dc", "#e2574c", "#4a6fc0"],
-    "top": ["#e8574a", "#2fb38a", "#4a7fe0", "#8a5cd6", "#f2c14e", "#ff8a5c", "#2f2f3d", "#e9e4da"],
-    "bottom": ["#2f3a56", "#3a3540", "#e9e4da", "#26303f", "#5a4a7a"],
-    "trim": [
-      { "shoe": "#f4efe6", "sole": "#e8574a", "glove": "#f4efe6", "top2": "#2f2f3d" },
-      { "shoe": "#2b2b33", "sole": "#f2c14e", "glove": "#f2c14e", "top2": "#f2c14e" },
-      { "shoe": "#ffffff", "sole": "#4a7fe0", "glove": "#ff8a5c", "top2": "#ffffff" },
-      { "shoe": "#8a5cd6", "sole": "#ffffff", "glove": "#ffd166", "top2": "#ffd166" }
+    "skin": [
+      "#ffe2cc",
+      "#f3cfb3",
+      "#e0b08c",
+      "#c98d66",
+      "#a06a48",
+      "#8d5a3b"
     ],
-    "eye": ["#3e8fd6", "#7a4b2a", "#3aa36b", "#c0503a"],
-    "fixed": { "white": "#fbfaf7", "ink": "#141019", "lash": "#1b1622", "mouth": "#7a2f36", "blush": "#ff8f8f" }
+    "hair": [
+      "#3b2a4a",
+      "#1d1a22",
+      "#5b3a2e",
+      "#f0b84a",
+      "#ece6dc",
+      "#e2574c",
+      "#4a6fc0"
+    ],
+    "top": [
+      "#e8574a",
+      "#2fb38a",
+      "#4a7fe0",
+      "#8a5cd6",
+      "#f2c14e",
+      "#ff8a5c",
+      "#2f2f3d",
+      "#e9e4da"
+    ],
+    "bottom": [
+      "#2f3a56",
+      "#3a3540",
+      "#e9e4da",
+      "#26303f",
+      "#5a4a7a"
+    ],
+    "trim": [
+      {
+        "shoe": "#f4efe6",
+        "sole": "#e8574a",
+        "glove": "#f4efe6",
+        "top2": "#2f2f3d"
+      },
+      {
+        "shoe": "#2b2b33",
+        "sole": "#f2c14e",
+        "glove": "#f2c14e",
+        "top2": "#f2c14e"
+      },
+      {
+        "shoe": "#ffffff",
+        "sole": "#4a7fe0",
+        "glove": "#ff8a5c",
+        "top2": "#ffffff"
+      },
+      {
+        "shoe": "#8a5cd6",
+        "sole": "#ffffff",
+        "glove": "#ffd166",
+        "top2": "#ffd166"
+      }
+    ],
+    "eye": [
+      "#3e8fd6",
+      "#7a4b2a",
+      "#3aa36b",
+      "#c0503a"
+    ],
+    "fixed": {
+      "white": "#fbfaf7",
+      "ink": "#141019",
+      "lash": "#1b1622",
+      "mouth": "#7a2f36",
+      "blush": "#ff8f8f"
+    }
   },
-  "material": { "roughness": 0.6, "metalness": 0 }
+  "material": {
+    "roughness": 0.6,
+    "metalness": 0
+  },
+  "slots": [
+    "skin",
+    "hair",
+    "top",
+    "top2",
+    "bottom",
+    "glove",
+    "shoe",
+    "sole",
+    "eye",
+    "irisdark",
+    "white",
+    "ink",
+    "lash",
+    "mouth",
+    "sleeveHi",
+    "sleeveLo",
+    "forearm",
+    "zip"
+  ],
+  "slotStep": 8,
+  "topShapes": [
+    {
+      "name": "zipTee",
+      "sleeveHi": "top",
+      "sleeveLo": "skin",
+      "forearm": "skin",
+      "zip": "top2"
+    },
+    {
+      "name": "longSleeve",
+      "sleeveHi": "top",
+      "sleeveLo": "top",
+      "forearm": "top",
+      "zip": "top2"
+    },
+    {
+      "name": "sleeveless",
+      "sleeveHi": "skin",
+      "sleeveLo": "skin",
+      "forearm": "skin",
+      "zip": "top"
+    }
+  ],
+  "hairStyles": [
+    "swept",
+    "crop",
+    "tail",
+    "spiky",
+    "bob"
+  ]
 }
