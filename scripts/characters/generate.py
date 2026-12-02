@@ -611,7 +611,7 @@ if os.environ.get('TEST_POSE'):  # rig check only (elbows and knees at 90 deg); 
     clip('TestPose', [(1, test, 0), (2, test, 0)])
 
 scene.frame_start, scene.frame_end = 1, 80
-out = os.path.join(OUTDIR, 'characters.glb')
+out = os.path.join(OUTDIR, 'characters-testpose.glb' if os.environ.get('TEST_POSE') else 'characters.glb')  # the rig check never overwrites the shipped file
 export(out, [body, arm] + list(hairs.values()), animations=True)
 subprocess.run(['npx', '-y', '@gltf-transform/cli@4.5.1', 'meshopt', '--quantization-volume', 'scene', out, out], check=True, stdout=subprocess.DEVNULL)
 # budget self-check (the full check is check.mjs): one person's LOD0 triangles, the rig, the slot range

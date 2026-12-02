@@ -13,4 +13,4 @@ node scripts/characters/check.mjs
 - 정점 색 R = 칸 번호(`style.json`의 `slots`, 번호 × `slotStep` / 255), G = 굽은 AO, B = 무늬 세기(볼 터치·머리 광택 띠). 색은 칠하지 않고 화면이 모습마다 uniform으로 준다.
   윗옷 모양은 몸의 구역 칸(`sleeveHi`·`sleeveLo`·`forearm`·`zip`)이 어느 색을 쓸지(`topShapes`)다.
 - 스타일 수치는 `style.json`(가이드 `specs/005-own-characters/style-guide.md`와 같은지 `tests/scripts/character-style.test.ts`가 본다), 예산은 `budget.json`.
-- `TEST_POSE=1`이면 관절 시험 자세 동작을 더 넣는다(내보내는 파일에는 쓰지 않는다).
+- `TEST_POSE=1`이면 관절 시험 자세 동작을 더 넣고 `characters-testpose.glb`로 따로 낸다(배포 파일을 덮지 않는다).

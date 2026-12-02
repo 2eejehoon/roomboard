@@ -1,7 +1,7 @@
 # 005 캐릭터 부위: 한 파일, 윗옷 모양은 몸의 구역 칸
 
 - 날짜: 2026-12-01
-- 대상: specs/005-own-characters/spec.md FR-020·Key Entities(부위), research.md R3, plan.md(구조·성능 측정), tasks.md T004·T008·T011·T015
+- 대상: specs/005-own-characters/spec.md FR-020·Key Entities(부위)·Edge Cases(파일을 못 받았을 때), research.md R3, plan.md(구조·성능 측정), tasks.md T004·T008·T011·T015
 - 출처: 005 T004 구현(생성 스크립트 부위·팔레트 분리), 세션 판단(운영자 위임, 판례 2026-11-27-operator-delegation)
 - 대체한 판례: 없음
 
@@ -10,6 +10,7 @@
 - 몸·머리 모양 5·동작을 한 파일 `public/assets/characters/characters.glb`에 담는다. 모든 메시가 한 skin을 쓴다.
 - 윗옷 모양 3(반소매 지퍼 / 긴소매 지퍼 / 민소매)은 별도 메시가 아니라 몸의 구역(위팔 위·아래, 아래팔, 지퍼 줄) 칸이고, 모습이 구역마다 색을 고른다.
 - FR-020의 "한 사람" 몫은 파일 전체다. 파일 하나가 0.55MB 이하면 합계 1.0MB도 지킨다.
+- 그 파일을 못 받으면 기본 모습도 없으므로 아바타 대신 이름표만 보이고 방은 계속 쓴다(spec Edge Case를 이렇게 고침).
 
 ## 이유
 

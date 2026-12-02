@@ -51,7 +51,7 @@ export function check(buf, budget) {
   const body = info.meshes.find((m) => m.name === 'body');
   if (!body) return ['no body mesh'];
   cap('file', 'materials', info.materials, budget.draws.perCharacter);
-  cap('file', 'skins', info.skins.length, 1);
+  if (info.skins.length !== 1 || body.skin === undefined) over.push(`file skins ${info.skins.length}, body on ${body.skin ?? 'none'}: want one skin under every mesh`);
   cap('skin', 'joints', Math.max(...info.skins), budget.bones.joints);
   for (const m of info.meshes) {
     // three draws one call per primitive; body and hair merge into one, so each part must be one primitive

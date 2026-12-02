@@ -37,7 +37,7 @@ const file = (parts: Part[], { materials = 1, joints = [21] }: { materials?: num
     asset: { version: '2.0' },
     accessors: [...parts.map((p) => ({ count: p.tris * 3 })), { count: 10 }],
     meshes: parts.map((p, i) => ({ primitives: Array.from({ length: p.prims ?? 1 }, () => ({ indices: i, attributes: p.attrs ?? ATTRS, targets: [{ POSITION: parts.length }] })) })),
-    nodes: parts.map((p, i) => ({ name: p.name, mesh: i, skin: p.skin ?? 0 })),
+    nodes: parts.map((p, i) => ({ name: p.name, mesh: i, skin: 'skin' in p ? p.skin : 0 })),
     materials: Array.from({ length: materials }, () => ({})),
     skins: joints.map((n) => ({ joints: Array.from({ length: n }, (_, i) => i) })),
   });
@@ -63,6 +63,9 @@ describe('check.mjs', () => {
   });
   it('fails a part that cannot merge with the body (attributes, morph targets or skin differ)', () => {
     const over = check(file([{ name: 'body', tris: 100 }, { name: 'hair-0', tris: 100, attrs: { POSITION: 1, NORMAL: 1 } }, { name: 'hair-1', tris: 100, skin: 1 }], { joints: [21, 21] }), budget);
-    expect(over).toEqual(['file skins 2 > 1', 'hair-0 attributes differ from body', 'hair-1 is not on the body\'s skin']);
+    expect(over).toEqual(['file skins 2, body on 0: want one skin under every mesh', 'hair-0 attributes differ from body', 'hair-1 is not on the body\'s skin']);
+  });
+  it('fails a file without a skin (no animation would bind)', () => {
+    expect(check(file([{ name: 'body', tris: 100, skin: undefined }], { joints: [] }), budget)).toContain('file skins 0, body on none: want one skin under every mesh');
   });
 });
