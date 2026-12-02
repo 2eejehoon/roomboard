@@ -16,8 +16,8 @@
 - 기존 게임의 이름·생김새를 흉내 내지 않는다. 화면 문구는 i18n 키. E2E용 상태 접근은 개발 빌드 전용 훅만(헌법 IV).
 - 한 단위 = 한 PR(`claude/007-...` 브랜치). PR마다 `subscribe_pr_activity` + `enable_pr_auto_merge`(SQUASH). 구현 뒤 `/ponytail:ponytail-review`로 과잉 구현을 걷어낸다.
 - 바꾼 스펙 결정은 판례로 남긴다. 측정 값(기준선 대비)은 해당 항목 끝과 PR 본문에 적는다.
-- CI E2E `us3-brawl-blocks` "a 3D key places too"가 CI에서만 두 번 실패했다(PR #113, #120. 로컬에서는 CPU 20배 감속·60ms 누름도 8/8 성공, 프레임 사이 누름 놓침 가설은 기각).
-  PR #121이 실패 문구에 3D 화면의 `you`와 소켓의 블록·정정 기록을 붙인다. 다시 실패하면 그 문구로 원인을 찾아 따로 PR로 고친다(재실행은 한 번만).
+- CI E2E `us3-brawl-blocks` "a 3D key places too"는 PR #127에서 고쳤다: 한 프레임 안에 누르고 뗀 키를 장면이 놓쳤다(PR #121의 진단 문구가 "보낸 block 없음"을 보여 줌).
+  키 입력은 `KeyboardControls onChange`로 모아 다음 프레임에 한 번 센다. 다시 실패하면 그 진단 문구부터 본다.
 - 005 스타일 가이드는 main에 있다(`specs/005-own-characters/style-guide.md`, PR #119): 매끈한 면·따뜻한 음영, 텍스처는 없거나 작게, 키·필·림, 캐릭터 키 1.55m,
   의자 앉는 높이 약 0.42m·카운터 약 0.95m. 생성 도구는 005 plan과 같은 `bpy==5.2.5`(Python 3.13). 005와 합의: 실기기 프레임은 007 `?perf`를 같이 쓰고,
   005 구현 PR이 캐릭터당 드로우 1이 되면 `scene-budget.spec`의 `AVATAR_DRAWS`(지금 2)를 함께 고친다.
