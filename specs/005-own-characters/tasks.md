@@ -16,7 +16,7 @@
 - 판정·조정표 수치는 바꾸지 않는다(spec 범위 밖). 동작 길이는 조정표에서 읽는다(FR-014). 예산 숫자는 `scripts/characters/budget.json` 한 곳.
 - 한 단위 = 한 PR(`claude/005-...` 브랜치). PR마다 `subscribe_pr_activity` + auto-merge(SQUASH). 구현 뒤 `/ponytail:ponytail-review`로 과잉 구현을 걷어낸다.
 - 시각 확인: 개발 서버 + 다른 참가자를 2D 화면으로 여러 명 넣고 테스트 훅 `move`로 배치 → Playwright로 데스크톱·휴대폰 3D 화면. 휴대폰을 찍을 때는 데스크톱 참가자를 먼저 빼서 같은 자리에 겹치지 않게 한다.
-- 맵(007) 세션과 맞출 것: 실기기 프레임은 007의 `?perf`(`PerfOverlay.tsx`)를 같이 쓴다. 새 캐릭터를 넣는 PR에서 `tests/e2e/scene-budget.spec.ts`의 `AVATAR_DRAWS`를 1로.
+- 맵(007) 세션과 맞출 것: 실기기 프레임은 007의 `?perf`(`src/client/room/room3d/perf.ts`와 Scene의 `PerfProbe`)를 같이 쓴다. 새 캐릭터를 넣는 PR에서 `tests/e2e/scene-budget.spec.ts`의 `AVATAR_DRAWS`를 1로.
   대표 캐릭터 GLB가 main에 들어오면 007 세션에 알린다(그림자 bias 조정용).
 
 ---
@@ -94,7 +94,7 @@
   `tests/e2e/scene-budget.spec.ts`의 `AVATAR_DRAWS`를 1로(주석도 "새 캐릭터 1번"으로).
   E2E·단위 테스트에서 `avatarId`를 쓰는 곳을 `look`으로. `npm run typecheck`·`lint`·`test`·E2E 전부 통과.
 - [ ] T010 [US1] 시각 확인과 기준 화면: 개발 서버, 2D 참가자 4명 + 3D 1명을 테마 3개 방에 넣고 `move` 훅으로 배치해 데스크톱·휴대폰 3D를 찍는다. `tests/e2e/visual.spec.ts`에 5명 첫 화면 기준 화면(FR-040 첫 줄, 003 FR-013 방식으로 `test-results/visual/`).
-  얼굴 밝기(003 SC-002)·옷 색 구분을 확인해 적는다. 머지 뒤 007 세션(`session_01UR8JdJaxAV3NbdwadWGJcc`)에 "캐릭터 GLB가 main에 있음, AVATAR_DRAWS=1"을 알린다.
+  얼굴 밝기(003 SC-002)·옷 색 구분을 확인해 적는다. 머지 뒤 007 세션(지금 `session_01UR8JdGpm5XV4GfSnneQQcw`)에 "새 캐릭터가 화면에 붙음, AVATAR_DRAWS=1"을 알린다. GLB가 main에 들어온 것(PR #128)은 2026-12-02에 알렸다.
 
 - 결과(2026-12-02, T007~T009): 프로토콜 v4(`look` 8칸, `stance`), `contracts/websocket.md`, 001·004 예시 `"v": 4`·`look`. `holdSmash`가 받아들였는지 돌려준다(모으기 stance용).
   `Character.tsx`: 몸 + 그 사람의 머리를 `mergeGeometries`로 합친 SkinnedMesh 하나(머리 모양마다 지오메트리 공유), 재질은 사람마다 하나(셰이더 프로그램은 three가 공유).
@@ -137,7 +137,7 @@
   `Character.tsx`가 거리마다 LOD 메시를 바꾸고(같은 skeleton), 25m 밖은 믹서를 1/15초마다 갱신. 저사양 판단은 004의 굵은 포인터(`pointer: coarse`).
 - [ ] T017 [US3] `tests/e2e/characters-perf.spec.ts`(모바일 프로젝트): 20명 방(브라우저 1개 + 2D 가짜 참가자 19, 테스트 훅 `move`로 배치)에서 `renderer.info` 캐릭터 그리기 ≤ 20, 장면 ≤ 150, 삼각형 합 ≤ budget, CDP CPU 4배에서 10초 동안 캐릭터 갱신 p95 ≤ 4ms,
   훅으로 거리를 바꿔 LOD 단계·갱신 주기. `perf.spec.ts`에 20명 방 첫 로드(Fast 4G 10초, FR-025). 실패 확인 뒤 통과. CI 15분 상한을 넘으면 007 R7처럼 E2E를 나눈다.
-- [ ] T018 [US3] 007 `PerfOverlay.tsx`(007 T008)가 main에 있으면 캐릭터 갱신 ms 한 줄만 더한다(따로 만들지 않음). 없으면 007 세션에 필요한 값을 알리고 기다린다.
+- [ ] T018 [US3] 007 `?perf`(`room3d/perf.ts`·Scene `PerfProbe`, 007 T008)에 캐릭터 갱신 ms 한 줄만 더한다(따로 만들지 않음). 
   미리보기 배포를 운영자 휴대폰(또는 저사양 기준기기)으로 열어 20명 장면 평균·1% 낮은 fps를 적는다(SC-005, 실기기가 없으면 그 사실을 적는다).
 
 ---
@@ -166,7 +166,7 @@
 
 - Phase 1 → Phase 2(T002·T003·T005·T006 병렬, T004는 T003 뒤) → US1(T007 → T008 → T009 → T010) → US2·US3·US4.
 - US2는 T011(클립) → T012 → T013 → T014. US3의 T015·T016은 US2와 병렬, T017은 T013 뒤(갱신 시간에 기술 동작 포함). US4는 US1 뒤 언제든.
-- 외부: T018은 007 T008(`PerfOverlay`)에 기댄다. T010 머지가 007 Phase 7(그림자 bias)의 시작 조건이다.
+- 외부: T018은 007 T008(`?perf`, main에 있음)을 쓴다. T010 머지가 007 Phase 7(그림자 bias)의 시작 조건이다.
 
 ## PR 나누기 (작게)
 
