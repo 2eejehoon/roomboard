@@ -62,6 +62,8 @@ const KEYS: { name: Control; keys: string[] }[] = [
 const FEET = 0.8;
 const euler = new Euler(0, 0, 0, 'YXZ');
 const STILL = Object.fromEntries(KEYS.map((k) => [k.name, false])) as Record<Control, boolean>;
+// Keys pressed since the last frame (one scene at a time): a press let go within one long frame still counts once (us3 E2E, PR #126).
+const tapped = new Set<string>();
 
 // T107: the Claude app's in-app browser dragged the page under the joystick and flashed white. The joystick takes touches as
 // pointer events, which cannot cancel a drag, so touchmove on the 3D controls is cancelled here; the page behind is the sky.
@@ -117,7 +119,7 @@ export default memo(function Scene({ store, move, brawl }: { store: RoomStore; m
             <group visible={show.arena}>
               <Arena diff={diff} />
             </group>
-            <KeyboardControls map={KEYS}>
+            <KeyboardControls map={KEYS} onChange={(name, down) => void (down && tapped.add(name))}>
               <Me store={store} move={move} brawl={brawl} avatarId={avatarId} build={build} setBuild={setBuild} />
             </KeyboardControls>
           </Physics>
@@ -304,6 +306,8 @@ function Me({ store, move, brawl, avatarId, build, setBuild }: MeProps) {
     if (!h || !camera.current) return;
     // T074: while the chat input has focus the movement keys are letters (screens.md S3 3D).
     const keys = document.activeElement instanceof HTMLInputElement ? STILL : getKeys();
+    const taps = new Set(tapped);
+    tapped.clear();
     const stick = useJoystickStore.getState().joysticks.default;
     const jump = keys.jump || !!useButtonStore.getState().buttons.jump;
     h.setMovement({ ...keys, jump, joystick: { x: stick.x, y: stick.y } });
@@ -341,7 +345,7 @@ function Me({ store, move, brawl, avatarId, build, setBuild }: MeProps) {
     if (you && inArena(ARENA, you.p)) {
       const touch = useButtonStore.getState().buttons;
       for (const k of SKILLS) {
-        const down = !!keys[k] || !!touch[k];
+        const down = !!keys[k] || !!touch[k] || (keys !== STILL && taps.has(k));
         if (down === !!pressed.current[k]) continue;
         pressed.current[k] = down;
         const i = input.current;
@@ -353,7 +357,7 @@ function Me({ store, move, brawl, avatarId, build, setBuild }: MeProps) {
         else if (k === 'smash') i.release(k);
       }
       for (const k of BUILDS) {
-        const down = !!keys[k] || !!touch[k];
+        const down = !!keys[k] || !!touch[k] || (keys !== STILL && taps.has(k));
         if (down === !!pressed.current[k]) continue;
         pressed.current[k] = down;
         if (!down) continue;

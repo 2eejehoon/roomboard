@@ -1,0 +1,7 @@
+{
+  "files": { "row": "FR-020", "totalMB": 1.0, "personMB": 0.55 },
+  "triangles": { "row": "FR-021", "lod0": 10000, "lod1": 2500 },
+  "texture": { "row": "FR-022", "images": 1, "size": 64, "KB": 8 },
+  "bones": { "row": "FR-023", "joints": 24 },
+  "draws": { "row": "FR-024", "perCharacter": 1, "scene": 150 }
+}

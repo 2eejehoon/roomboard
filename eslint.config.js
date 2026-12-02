@@ -10,7 +10,7 @@ const KOREAN = '/[\\u3131-\\u318E\\uAC00-\\uD7A3]/';
 const TUNING = '수치는 TUNING(src/core/brawl/tuning.ts)에 항목으로 두고 tuning.<키>로 읽으세요(FR-030, research R7).';
 
 export default tseslint.config(
-  { ignores: ['node_modules', 'dist', '.wrangler', 'worker-configuration.d.ts', 'test-results', 'playwright-report'] },
+  { ignores: ['node_modules', 'dist', '.wrangler', 'worker-configuration.d.ts', 'test-results', 'playwright-report', '.venv-bpy'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   { languageOptions: { globals: { ...globals.node } } },
