@@ -1,6 +1,4 @@
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { check, inspect } from '../../scripts/characters/check.mjs';
 
@@ -33,35 +31,41 @@ function glb(json: object): Buffer {
   return Buffer.concat([head, Buffer.from(text)]);
 }
 const ATTRS = { POSITION: 1, NORMAL: 1, COLOR_0: 1, JOINTS_0: 1, WEIGHTS_0: 1 };
-const part = ({ tris = 1000, materials = 1, joints = 21, attrs = ATTRS }: { tris?: number; materials?: number; joints?: number; attrs?: object } = {}) =>
+type Part = { name: string; tris: number; attrs?: object; skin?: number; prims?: number };
+const file = (parts: Part[], { materials = 1, joints = [21] }: { materials?: number; joints?: number[] } = {}) =>
   glb({
     asset: { version: '2.0' },
-    accessors: [{ count: tris * 3 }, { count: 10 }],
-    meshes: [{ primitives: [{ indices: 0, attributes: attrs, material: 0, targets: [{ POSITION: 1 }] }] }],
+    accessors: [...parts.map((p) => ({ count: p.tris * 3 })), { count: 10 }],
+    meshes: parts.map((p, i) => ({ primitives: Array.from({ length: p.prims ?? 1 }, () => ({ indices: i, attributes: p.attrs ?? ATTRS, targets: [{ POSITION: parts.length }] })) })),
+    nodes: parts.map((p, i) => ({ name: p.name, mesh: i, skin: 'skin' in p ? p.skin : 0 })),
     materials: Array.from({ length: materials }, () => ({})),
-    nodes: Array.from({ length: joints }, (_, i) => ({ name: `b${i}` })),
-    skins: [{ joints: Array.from({ length: joints }, (_, i) => i) }],
+    skins: joints.map((n) => ({ joints: Array.from({ length: n }, (_, i) => i) })),
   });
-
-function dir(files: Record<string, Buffer>) {
-  const d = mkdtempSync(join(tmpdir(), 'chars-'));
-  for (const [name, buf] of Object.entries(files)) writeFileSync(join(d, name), buf);
-  return d;
-}
 
 describe('check.mjs', () => {
-  it('reads triangles, materials and joints', () => {
-    expect(inspect(part({ tris: 1234, materials: 2, joints: 5 }))).toMatchObject({ tris: 1234, materials: 2, joints: ['b0', 'b1', 'b2', 'b3', 'b4'], morphs: 1 });
+  it('reads each mesh, the skins and materials', () => {
+    expect(inspect(file([{ name: 'body', tris: 1234 }], { materials: 2, joints: [5] }))).toMatchObject({
+      meshes: [{ name: 'body', tris: 1234, morphs: 1, skin: 0 }],
+      materials: 2,
+      skins: [5],
+    });
   });
   it('passes parts within the budget', () => {
-    expect(check(dir({ 'body.glb': part({ tris: 6000 }), 'hair-0.glb': part({ tris: 1500 }), 'hair-1.glb': part({ tris: 1200 }) }), budget)).toEqual([]);
+    expect(check(file([{ name: 'body', tris: 7800 }, { name: 'hair-0', tris: 1400 }, { name: 'hair-1', tris: 2100 }, { name: 'body-lod1', tris: 1900 }, { name: 'hair-0-lod1', tris: 500 }]), budget)).toEqual([]);
   });
   it('fails only the items over', () => {
-    const over = check(dir({ 'body.glb': part({ tris: 9000, materials: 2 }), 'hair-0.glb': part({ tris: 1500, joints: 25 }) }), budget);
-    expect(over).toEqual(['body.glb materials 2 > 1', 'hair-0.glb joints 25 > 24', 'hair-0.glb joint names differ from body.glb', 'body+hair LOD0 triangles 10500 > 10000']);
+    const over = check(file([{ name: 'body', tris: 9000 }, { name: 'hair-0', tris: 1500 }, { name: 'body-lod1', tris: 2600 }], { materials: 2, joints: [25] }), budget);
+    expect(over).toEqual(['file materials 2 > 1', 'skin joints 25 > 24', 'body+hair LOD0 triangles 10500 > 10000', 'body LOD1 triangles 2600 > 2500']);
   });
-  it('fails a part that cannot merge with the body (attributes or morph targets differ)', () => {
-    const over = check(dir({ 'body.glb': part(), 'hair-0.glb': part({ attrs: { POSITION: 1, NORMAL: 1 } }) }), budget);
-    expect(over).toEqual(['hair-0.glb attributes differ from body.glb']);
+  it('fails LOD1 parts without a body-lod1, and a part with two primitives', () => {
+    expect(check(file([{ name: 'body', tris: 100 }, { name: 'hair-0-lod1', tris: 3000 }]), budget)).toEqual(['LOD1 parts without a body-lod1']);
+    expect(check(file([{ name: 'body', tris: 100, prims: 2 }]), budget)).toEqual(['body primitives 2 > 1']);
+  });
+  it('fails a part that cannot merge with the body (attributes, morph targets or skin differ)', () => {
+    const over = check(file([{ name: 'body', tris: 100 }, { name: 'hair-0', tris: 100, attrs: { POSITION: 1, NORMAL: 1 } }, { name: 'hair-1', tris: 100, skin: 1 }], { joints: [21, 21] }), budget);
+    expect(over).toEqual(['file skins 2, body on 0: want one skin under every mesh', 'hair-0 attributes differ from body', 'hair-1 is not on the body\'s skin']);
+  });
+  it('fails a file without a skin (no animation would bind)', () => {
+    expect(check(file([{ name: 'body', tris: 100, skin: undefined }], { joints: [] }), budget)).toContain('file skins 0, body on none: want one skin under every mesh');
   });
 });
