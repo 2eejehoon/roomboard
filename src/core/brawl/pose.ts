@@ -77,8 +77,9 @@ export function poseOf(i: PoseInput, now: number, t: Tuning): PoseOut {
   if (stance?.s === 'guard' && now >= stance.at) return own(i.a === 'crouch' ? 'CrouchGuard' : 'Guard', 'windup', clamp01((now - stance.at) / MS.guardInMs));
 
   // jumps: my own air jump and recovery are launches too
-  if (flying?.cause === 'air' || flying?.cause === 'chase') return own('AirJump', 'once', 0);
-  if (flying?.cause === 'recover') return own('Recover', 'once', 0);
+  const rise = (clip: Clip, at: number) => own(clip, 'once', clamp01((now - at) / MS.airJumpMs));
+  if (flying?.cause === 'air' || flying?.cause === 'chase') return rise('AirJump', flying.at);
+  if (flying?.cause === 'recover') return rise('Recover', flying.at);
   if (i.a === 'jump') return now < i.aAt + MS.jumpUpMs ? own('JumpUp', 'once', (now - i.aAt) / MS.jumpUpMs) : own('Air');
   if (i.landAt !== undefined && within(i.landAt, MS.landMs)) return own('Land', 'once', (now - i.landAt) / MS.landMs);
 

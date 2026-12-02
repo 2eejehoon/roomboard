@@ -36,6 +36,7 @@
 | 동작 전환 섞는 시간(FR-015, 맞는 동작은 0) | `pose.blendMs` | 100 |
 | 날아가기로 보는 넉백 세기(FR-013 움찔·날아가기) | `pose.flyFrom` | 20(카메라 흔들림의 강한 타격과 같음) |
 | 점프 뛰기·착지(FR-013) | `pose.jumpUpMs`, `pose.landMs` | 100, 150 |
+| 공중 점프·복귀기 동작 길이(FR-013 "한 번") | `pose.airJumpMs` | 400 |
 | 방어 시작(FR-013) | `pose.guardInMs` | 80 |
 | 벽·바닥 튕김 순간(FR-013, FR-016) | `pose.bounceMs` | 100 |
 | 벽 낙법, 다시 서기, 블록 놓기(FR-013) | `pose.techMs`, `pose.getUpMs`, `pose.placeMs` | 300, 400, 250 |
