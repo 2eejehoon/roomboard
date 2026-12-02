@@ -58,17 +58,20 @@ describe('poseOf (005 FR-013~016, research R6)', () => {
   });
 
   it('a hit: flinch (light or heavy) for the stun, in the air the air flinch; a strong launch flies', () => {
-    const hit = (s: number) => ({ hit: { at: 1000, hitstopMs: 50, stunMs: 200, s }, launch: { at: 1000, cause: 'hit' as const } });
+    // as the server sends them: the launch starts after the hitstop and carries the strength
+    const hit = (s: number) => ({ hit: { at: 1000, hitstopMs: 50, stunMs: 200, s }, launch: { at: 1050, cause: 'hit' as const, s } });
     expect(at(hit(5), 1100)).toMatchObject({ clip: 'HurtLight', blendMs: 0 });
     expect(at(hit(FLY_FROM - 1), 1100).clip).toBe('HurtLight');
     expect(at({ ...hit(5), air: true }, 1100).clip).toBe('AirHurt');
     expect(at(hit(5), 1250).clip).toBe('Stance');
+    expect(at(hit(FLY_FROM), 1020).clip).toBe('HurtHeavy'); // the hitstop, before the launch
     expect(at(hit(FLY_FROM), 1100)).toMatchObject({ clip: 'Fly', phase: 'loop', blendMs: 0 });
     expect(at({ ...hit(FLY_FROM), landed: { at: 1500, end: 'land' } }, 1600).clip).toBe('Stance');
+    expect(at({ ...hit(5), launch: { at: 1050, cause: 'hit', s: 5 } }, 1300).clip).toBe('Stance'); // a weak push only flinches
   });
 
   it('launch causes (FR-016): wall and floor bounce 0.1 s then fly, air jump, recovery, a dash fall flies', () => {
-    const launch = (cause: 'wall' | 'bounce' | 'air' | 'chase' | 'recover' | 'dash') => ({ launch: { at: 1000, cause } });
+    const launch = (cause: 'wall' | 'bounce' | 'air' | 'chase' | 'recover' | 'dash') => ({ launch: { at: 1000, cause, s: 10 } });
     expect(at(launch('wall'), 1050)).toMatchObject({ clip: 'Bounce', blendMs: 0 });
     expect(at(launch('bounce'), 1150).clip).toBe('Fly');
     expect(at(launch('air'), 1050).clip).toBe('AirJump');
@@ -78,7 +81,7 @@ describe('poseOf (005 FR-013~016, research R6)', () => {
   });
 
   it('landing with a tech shows the tech', () => {
-    expect(at({ launch: { at: 900, cause: 'hit' }, hit: { at: 900, hitstopMs: 0, stunMs: 0, s: 50 }, landed: { at: 1000, end: 'tech' } }, 1100).clip).toBe('Tech');
+    expect(at({ launch: { at: 900, cause: 'hit', s: 50 }, hit: { at: 860, hitstopMs: 40, stunMs: 0, s: 50 }, landed: { at: 1000, end: 'tech' } }, 1100).clip).toBe('Tech');
   });
 
   it('knock-out falls until the respawn, then stands up for 0.4 s', () => {
@@ -89,10 +92,10 @@ describe('poseOf (005 FR-013~016, research R6)', () => {
   });
 
   it('a flight that ends in a knock-out ends there (no landed comes): standing after the respawn (PR #130 review)', () => {
-    const fell = { launch: { at: 500, cause: 'hit' as const }, hit: { at: 500, hitstopMs: 0, stunMs: 0, s: 50 }, ko: { at: 1000, respawnAt: 4000 } };
+    const fell = { launch: { at: 540, cause: 'hit' as const, s: 50 }, hit: { at: 500, hitstopMs: 40, stunMs: 0, s: 50 }, ko: { at: 1000, respawnAt: 4000 } };
     expect(at(fell, 800).clip).toBe('Fly');
     expect(at(fell, 4000 + T.pose.getUpMs).clip).toBe('Stance');
-    expect(at({ ...fell, launch: { at: 500, cause: 'recover' } }, 5000).clip).toBe('Stance');
+    expect(at({ ...fell, launch: { at: 540, cause: 'recover', s: 10 } }, 5000).clip).toBe('Stance');
   });
 
   it('priority (FR-015): knock-out > flying > flinch > tech > roll > attack > guard > jump > move', () => {
@@ -102,7 +105,7 @@ describe('poseOf (005 FR-013~016, research R6)', () => {
       stance: { s: 'guard', at: 990 },
       swing: { move: 'jab1', at: 995, hitstopMs: 60, readyAt: 1300 },
       hit: { at: 1000, hitstopMs: 50, stunMs: 300, s: FLY_FROM },
-      launch: { at: 1000, cause: 'hit' },
+      launch: { at: 1050, cause: 'hit', s: FLY_FROM },
       ko: { at: 1000, respawnAt: 4000 },
     };
     const order = ['KO', 'Fly', 'HurtHeavy', 'Jab1', 'Guard', 'JumpUp'];

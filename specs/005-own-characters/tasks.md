@@ -66,7 +66,7 @@
   `Clip` 이름 목록은 이 파일의 `CLIPS` 상수 하나(타입이 여기서 나온다), generate.py가 만드는 동작 이름과 같아야 한다(T011의 테스트).
   - 결과(2026-12-02): `lookFor`·`colorsOf`(모습 → 정점 색 칸마다 색, 윗옷 모양의 구역 포함)는 `style.json`을 import해 생성 스크립트와 한 원천. 칸 수는 style.json에서 바로 읽어 `looks-table.ts`는 만들지 않았다.
     FR-011 확률(조합 403,200): 20명 전부 같음 약 0.05%, 5명 머리·머리 색·윗옷 색 약 3.5%.
-  - `poseOf` 입력은 `a`·`aAt`(이동 상태와 시작 시각), `air`, `landAt`(내 점프 착지), `swing`, `hit`, `launch`(block 원인 제외), `landed`, `ko`, `stance`, `place`.
+  - `poseOf` 입력은 `a`·`aAt`(이동 상태와 시작 시각), `air`, `landAt`(내 점프 착지), `swing`, `hit`(맞은 순간), `launch`(서버 `Launch`의 t·cause·s, block 원인 제외), `landed`, `ko`, `stance`, `place`.
     `launch.cause` `wall`은 벽 튕김 클립이 없어(PR #123 리뷰) 바닥 튕김과 같은 `Bounce` 0.1초 뒤 `Fly`로 정하고 spec FR-013·016에 적었다. 넉백이 `pose.flyFrom`(20)보다 약하면 날지 않고 움찔만.
     동작 길이 상수는 `src/core/brawl` 숫자 금지 규칙대로 조정표 `pose.*`에 두고 `data-model.md`(이 PR에서 먼저 씀)의 "조정표"에 행을 더했다(`tuning.test.ts`가 005 표도 읽는다).
     옆걸음(`Sidestep`)은 006이 이동 상태로 아직 보내지 않아 고르지 않는다(Edge Case: 006 미구현 동작은 쓰이지 않음).

@@ -26,7 +26,7 @@ export type PoseInput = {
   landAt?: number; // a jump of mine came down (the client sees `a` leave 'jump')
   swing?: { move: MoveId | 'burst' | 'guardPush'; at: number; hitstopMs: number; readyAt: number };
   hit?: { at: number; hitstopMs: number; stunMs: number; s: number }; // the last hit I took
-  launch?: { at: number; cause: Exclude<Launch['cause'], 'block'> }; // a `block` relaunch keeps the clip (FR-016)
+  launch?: { at: number; cause: Exclude<Launch['cause'], 'block'>; s: number }; // Launch.t, .cause, .s; a `block` relaunch keeps the clip (FR-016)
   landed?: { at: number; end: 'land' | 'tech' };
   ko?: { at: number; respawnAt: number };
   stance?: { s: 'guard' | 'guard_off' | 'roll' | 'charge'; at: number };
@@ -49,8 +49,7 @@ export function poseOf(i: PoseInput, now: number, t: Tuning): PoseOut {
   // flying: from a launch until it lands, or until a knock-out ends it (the server sends no landed then)
   const ended = (e?: { at: number }) => !!e && i.launch && e.at >= i.launch.at && now >= e.at;
   const flying = i.launch && now >= i.launch.at && !ended(i.landed) && !ended(i.ko) ? i.launch : null;
-  const struck = flying && i.hit && i.hit.at === flying.at ? i.hit : null;
-  if (flying && ((flying.cause === 'hit' && struck && struck.s >= MS.flyFrom) || flying.cause === 'dash')) return hurt('Fly');
+  if (flying && ((flying.cause === 'hit' && flying.s >= MS.flyFrom) || flying.cause === 'dash')) return hurt('Fly');
   if (flying && (flying.cause === 'wall' || flying.cause === 'bounce')) return now < flying.at + MS.bounceMs ? hurt('Bounce', 'once', (now - flying.at) / MS.bounceMs) : hurt('Fly');
 
   // flinch for the stun (after the hitstop)
