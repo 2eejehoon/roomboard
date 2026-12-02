@@ -1,23 +1,18 @@
-// T046: other participants' avatars (Quaternius characters by avatarId), interpolated between their last two poses, nickname overhead.
-import { Html, Line, useAnimations, useGLTF } from '@react-three/drei';
+// T046: other participants' avatars (005 Character by look), interpolated between their last two poses, nickname overhead.
+import { Html, Line } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Line2 } from 'three-stdlib';
-import { MathUtils, Mesh, Vector3, type Group, type Material, type MeshStandardMaterial, type Object3D } from 'three';
-import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
-import { AVATAR_SKINS } from '../../../core/identity.ts';
-import type { Pose } from '../../../core/room-session.ts';
+import { MathUtils, Vector3, type Group, type Object3D } from 'three';
 import { damageColor } from '../../../core/brawl/feel.ts';
 import type { Launch } from '../../../core/brawl/flight.ts';
 import { TUNING } from '../../../core/brawl/tuning.ts';
 import type { Vec3 } from '../../../core/themes.ts';
 import { LOOKS } from '../../brawl/looks.ts';
+import { Character } from './Character.tsx';
 import { flightOf, type BrawlState } from '../../brawl/store.ts';
 import type { Peer } from '../../state/room-store.ts';
 
-// shortcut: crouch (006 move.a) stands idle until the crouch look of 006 US4 lands.
-const CLIPS: Record<Pose['a'], string> = { idle: 'Idle', walk: 'Walk', run: 'Run', jump: 'Jump', crouch: 'Idle' };
-const AVATAR_SCALE = 0.5; // the Quaternius characters are 3.3 units tall; this makes them about 1.65 m
 const MOVE_INTERVAL_MS = 200; // the sender's throttle (room-socket.ts), so one pose blends into the next just as it arrives
 
 // Every mesh of a model casts a shadow and takes them (003 FR-002).
@@ -26,32 +21,6 @@ export function shadowed<T extends Object3D>(model: T): T {
     o.castShadow = o.receiveShadow = true;
   });
   return model;
-}
-
-// The skin material, painted with the avatar's skin colour (AVATAR_SKINS). Shared by every instance of the avatar, all the same colour.
-function paintSkin(model: Object3D, color: string) {
-  model.traverse((o) => {
-    if (!(o instanceof Mesh)) return;
-    for (const m of [o.material as Material | Material[]].flat()) if (m.name === 'Skin') (m as MeshStandardMaterial).color.set(color);
-  });
-}
-
-export function Avatar({ avatarId, a }: { avatarId: string; a: Pose['a'] }) {
-  const gltf = useGLTF(`/assets/characters/${avatarId}.glb`);
-  // Skinned meshes need their own skeleton per instance; two peers can share an avatarId.
-  const scene = useMemo(() => {
-    const model = shadowed(clone(gltf.scene));
-    const skin = AVATAR_SKINS[avatarId];
-    if (skin) paintSkin(model, skin);
-    return model;
-  }, [gltf.scene, avatarId]);
-  const { actions } = useAnimations(gltf.animations, scene);
-  useEffect(() => {
-    const action = actions[CLIPS[a]];
-    action?.reset().fadeIn(0.2).play();
-    return () => void action?.fadeOut(0.2);
-  }, [actions, a]);
-  return <primitive object={scene} scale={AVATAR_SCALE} />;
 }
 
 // 004: the % over a fighter in the arena, white → yellow → red (FR-022).
@@ -116,7 +85,7 @@ export function RemoteAvatar({ peer, damage, fly, stopped }: { peer: Peer; damag
 
   return (
     <group ref={group} position={start.p} rotation-y={start.r}>
-      <Avatar avatarId={peer.avatarId} a={peer.a} />
+      <Character look={peer.look} a={peer.a} />
       <Html position={[0, 1.9, 0]} center>
         <span style={{ whiteSpace: 'nowrap', padding: '2px 6px', borderRadius: 4, background: 'rgba(0,0,0,0.5)', color: 'white' }}>{peer.nickname}</span>
       </Html>

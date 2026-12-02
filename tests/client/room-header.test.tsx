@@ -10,14 +10,14 @@ const within = (tag: string, words: string) => new RegExp(`<${tag}\\b[^>]*>(?:(?
 const role = (name: string, words: string) => new RegExp(`role="${name}"[^>]*>.*${words}`, 's');
 
 const room = { id: 'seedroom01', title: '시드 방', description: '', roomData: createRoomData('cafe') };
-const peer = (peerId: string) => ({ peerId, nickname: peerId, avatarId: 'char-01', p: [0, 0, 4] as [number, number, number], r: 0, a: 'idle' as const });
+const peer = (peerId: string) => ({ peerId, nickname: peerId, look: [0, 0, 0, 0, 0, 0, 0, 0], p: [0, 0, 4] as [number, number, number], r: 0, a: 'idle' as const });
 
 function stateWith(peers: number) {
   const s = new RoomStore();
   s.apply({
     t: 'welcome',
-    v: 3,
-    you: { peerId: 'me', nickname: '느긋한 수달', avatarId: 'char-03' },
+    v: 4,
+    you: { peerId: 'me', nickname: '느긋한 수달', look: [0, 0, 0, 0, 0, 0, 0, 0] },
     channel: 2,
     room,
     peers: Array.from({ length: peers }, (_, i) => peer(`p${i}`)),

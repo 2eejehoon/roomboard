@@ -81,21 +81,26 @@
 
 **Independent Test**: 5명 카페 방 기준 화면(데스크톱·휴대폰), `check.mjs` CI 통과, scene-budget의 아바타 그리기 1.
 
-- [ ] T007 [US1] 프로토콜 v4(R4·R5): `src/core/protocol.ts` `PROTOCOL_VERSION` 3 → 4, identity의 `avatarId: string`을 `look: z.array(z.int().min(0)).length(8)`로, 서버 → 클라이언트 `stance {peerId, s: 'guard'|'guard_off'|'roll'|'charge', at}` 추가.
+- [X] T007 [US1] 프로토콜 v4(R4·R5): `src/core/protocol.ts` `PROTOCOL_VERSION` 3 → 4, identity의 `avatarId: string`을 `look: z.array(z.int().min(0)).length(8)`로, 서버 → 클라이언트 `stance {peerId, s: 'guard'|'guard_off'|'roll'|'charge', at}` 추가.
   `src/core/room-session.ts`는 `lookFor`로 정한다. `src/core/brawl/brawl-session.ts`는 `guard`(켜기·끄기 바뀔 때만)·`roll`(받아들였을 때)·`hold smash`(모으기 시작)마다 같은 채널 경기장 참가자에게 `stance`를 한 번 보낸다(입력 제한 안).
   `specs/005-own-characters/contracts/websocket.md`(v4: 바뀐 필드와 메시지만) 작성(`data-model.md`는 T006에서 씀).
   테스트 먼저: `tests/core/room-session.test.ts`(welcome·peer_joined에 look, 같은 키 같은 look), `tests/core/brawl/brawl-session.test.ts`(stance 세 경우, 경기장 밖·다른 채널은 안 받음, 같은 guard 반복은 한 번). 실패 확인. 옛 v3 클라이언트는 `unsupported_version`.
   PR 본문에 "look·stance는 개인정보 아님(기기 키에서 계산한 모습 번호·경기장 입력 상태)"을 적는다(헌법 II).
-- [ ] T008 [US1] `src/client/room/room3d/Character.tsx`(RemoteAvatar의 `Avatar`를 대체): `characters.glb`의 `body` + `hair-N` 메시를 `mergeGeometries`로 한 메시(같은 skeleton, 인스턴스마다 `SkeletonUtils.clone`), `MeshStandardMaterial` 하나에 `onBeforeCompile`로
+- [X] T008 [US1] `src/client/room/room3d/Character.tsx`(RemoteAvatar의 `Avatar`를 대체): `characters.glb`의 `body` + `hair-N` 메시를 `mergeGeometries`로 한 메시(같은 skeleton, 인스턴스마다 `SkeletonUtils.clone`), `MeshStandardMaterial` 하나에 `onBeforeCompile`로
   정점 색 R → 칸·구역 번호 → (윗옷 모양의 구역 매핑) → `uniform vec3 palette[N]`, G → 따뜻한 AO(style-guide: k = 0.5 + 0.5·ao^0.8, 초록 k^1.2·파랑 k^1.3), B → 무늬 세기, 눈은 AO 없음. 거칠기 0.6·금속 0.
   같은 모습 조합의 merged 지오메트리는 캐시해서 나눠 쓴다. 동작은 `characters.glb`에서 이동 4개(Idle·Walk·Run·Jump)와 경기장 Stance만 먼저 연결(나머지는 US2). 그림자 받기·드리우기(`shadowed`).
   파일을 못 받으면 3D 방은 이름표만 보이고 계속 쓸 수 있다(Edge Case). 파일이 하나라 FR-025의 "내 것 먼저"는 방 모델보다 먼저 받는 것으로 지킨다(`useGLTF.preload`).
-- [ ] T009 [US1] FR-042 삭제: `public/assets/characters/char-0*.glb` 8개, `CREDITS.md`의 그 행, `scripts/fetch-assets.sh`·`scripts/assets.sha256`의 캐릭터 줄, `identity.ts`의 `AVATAR_IDS`·`AVATAR_SKINS`·`avatarFor`, `paintSkin`, `AVATAR_SCALE`(새 캐릭터는 UNITS로 맞춘 크기), 클라이언트 상태의 `avatarId`(→ `look`). `CREDITS.md`에 새 파일 행(스크립트·명령).
+- [X] T009 [US1] FR-042 삭제: `public/assets/characters/char-0*.glb` 8개, `CREDITS.md`의 그 행, `scripts/fetch-assets.sh`·`scripts/assets.sha256`의 캐릭터 줄, `identity.ts`의 `AVATAR_IDS`·`AVATAR_SKINS`·`avatarFor`, `paintSkin`, `AVATAR_SCALE`(새 캐릭터는 UNITS로 맞춘 크기), 클라이언트 상태의 `avatarId`(→ `look`). `CREDITS.md`에 새 파일 행(스크립트·명령).
   `tests/e2e/scene-budget.spec.ts`의 `AVATAR_DRAWS`를 1로(주석도 "새 캐릭터 1번"으로).
   E2E·단위 테스트에서 `avatarId`를 쓰는 곳을 `look`으로. `npm run typecheck`·`lint`·`test`·E2E 전부 통과.
 - [ ] T010 [US1] 시각 확인과 기준 화면: 개발 서버, 2D 참가자 4명 + 3D 1명을 테마 3개 방에 넣고 `move` 훅으로 배치해 데스크톱·휴대폰 3D를 찍는다. `tests/e2e/visual.spec.ts`에 5명 첫 화면 기준 화면(FR-040 첫 줄, 003 FR-013 방식으로 `test-results/visual/`).
   얼굴 밝기(003 SC-002)·옷 색 구분을 확인해 적는다. 머지 뒤 007 세션(`session_01UR8JdJaxAV3NbdwadWGJcc`)에 "캐릭터 GLB가 main에 있음, AVATAR_DRAWS=1"을 알린다.
 
+- 결과(2026-12-02, T007~T009): 프로토콜 v4(`look` 8칸, `stance`), `contracts/websocket.md`, 001·004 예시 `"v": 4`·`look`. `holdSmash`가 받아들였는지 돌려준다(모으기 stance용).
+  `Character.tsx`: 몸 + 그 사람의 머리를 `mergeGeometries`로 합친 SkinnedMesh 하나(머리 모양마다 지오메트리 공유), 재질은 사람마다 하나(셰이더 프로그램은 three가 공유).
+  이동 클립은 지금 파일의 Idle·Walk·Run·Jump(나머지는 US2). Quaternius 8개·CREDITS 행·`fetch-assets.sh`·`assets.sha256`의 캐릭터 줄·`AVATAR_SKINS`·`avatarFor`·`paintSkin` 삭제.
+  로컬 E2E: `scene-budget`(모바일, AVATAR_DRAWS 1) 통과, `visual` SC-002 머리 밝기/화면 카페 161/163, 도서관 122/120, 정원 182/189(데스크톱), `us1-move` 통과.
+  T010: `visual.spec.ts` `room3d-five`(2D 4명 + 3D 1명, 카페). 시각 확인 스크립트로 데스크톱·휴대폰을 찍어 다섯 모습이 구별됨을 봄. 이동 직후 `move`는 서버 속도 검사에 걸려 4초 기다린 뒤 배치한다.
 **Checkpoint**: 방에서 새 캐릭터가 걷고 뛴다. 경기장 기술은 아직 Stance·Jab·Hurt 정도.
 
 ---

@@ -1,9 +1,10 @@
 // WebSocket messages (contracts/websocket.md). These schemas are the source of truth; the doc's examples are tested against them.
 import { z } from 'zod';
 import { TUNING } from './brawl/tuning.ts';
+import { LOOK_SLOTS } from './look.ts';
 import { THEME_IDS } from './themes.ts';
 
-export const PROTOCOL_VERSION = 3;
+export const PROTOCOL_VERSION = 4;
 export const MAX_MESSAGE_BYTES = 2048;
 
 export const CLOSE = {
@@ -59,7 +60,8 @@ export const roomDataSchema = z.object({
   ),
 });
 const room = z.object({ id: roomIdSchema, title: z.string(), description: z.string(), roomData: roomDataSchema });
-const identity = { peerId: z.string(), nickname: z.string(), avatarId: z.string() };
+// 005 R4: the look is 8 slot numbers derived from the device key (src/core/look.ts), not personal data.
+const identity = { peerId: z.string(), nickname: z.string(), look: z.array(z.int().min(0)).length(LOOK_SLOTS.length) };
 const pose = { p: vec3, r: z.number(), a: anim };
 
 const matchSchema = z.discriminatedUnion('state', [
@@ -163,6 +165,8 @@ export const serverMessageSchema = z.discriminatedUnion('t', [
     launch: launchSchema,
     wall: z.object({ result: z.enum(['bounce', 'break']), damage: z.number().min(0), cell }).optional(),
   }),
+  // 005 R5: guard, roll and smash charge for the other screens' bodies (FR-016)
+  z.object({ t: z.literal('stance'), peerId: z.string(), s: z.enum(['guard', 'guard_off', 'roll', 'charge']), at: z.int() }),
   z.object({ t: z.literal('landed'), peerId: z.string(), p: vec3, end: z.enum(['land', 'tech']), at: z.int() }),
   z.object({ t: z.literal('knocked_out'), peerId: z.string(), respawnAt: z.int(), stocks: z.int().min(0).nullable(), out: z.boolean(), at: z.int() }),
   z.object({ t: z.literal('respawned'), peerId: z.string(), p: vec3, at: z.int() }),

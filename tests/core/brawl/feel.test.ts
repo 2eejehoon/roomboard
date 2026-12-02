@@ -33,7 +33,7 @@ async function duel() {
   const s = new RoomSession(room, { filter: createChatFilter([]), sign: async () => 'sig' });
   for (const [i, id] of ['a', 'b'].entries()) {
     s.connect(id);
-    await send(s, id, { t: 'join', v: 3, deviceKey: key(i + 1) }, 0);
+    await send(s, id, { t: 'join', v: 4, deviceKey: key(i + 1) }, 0);
     await send(s, id, { t: 'move', p: [ex + 0.5, 0, ez + 0.5], r: 0, a: 'walk' }, 2000);
   }
   await send(s, 'a', { t: 'move', p: [30.5, 1, 4.5], r: EAST, a: 'idle' }, 10_000);

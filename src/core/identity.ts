@@ -1,4 +1,4 @@
-// Anonymous identity (research R7): nickname and avatar are derived from the device key, so the client cannot choose them
+// Anonymous identity (research R7): nickname and look (look.ts) are derived from the device key, so the client cannot choose them
 // and a reconnect gets the same ones. 80 × 80 names keep 1,000 visitors at about 925 distinct nicknames.
 
 export const ADJECTIVES = [
@@ -23,19 +23,6 @@ export const ANIMALS = [
   '문어', '해파리', '불가사리', '꽃게', '새우', '나비', '꿀벌', '무당벌레', '반딧불이', '달팽이',
 ];
 
-export const AVATAR_IDS = ['char-01', 'char-02', 'char-03', 'char-04', 'char-05', 'char-06', 'char-07', 'char-08'];
-// 003 research R4: the characters' own skin is near black (0.013 in every file, as the source has it); the 3D room paints these instead.
-export const AVATAR_SKINS: Readonly<Record<string, string>> = {
-  'char-01': '#f1c7a5',
-  'char-02': '#e0ac85',
-  'char-03': '#c68863',
-  'char-04': '#8d5a3b',
-  'char-05': '#f5d0b5',
-  'char-06': '#d9a07a',
-  'char-07': '#a86f4c',
-  'char-08': '#efc09a',
-};
-
 // FNV-1a with a murmur3 finalizer: synchronous, dependency-free and well spread for UUID input.
 export function hash(s: string): number {
   let h = 0x811c9dc5;
@@ -49,5 +36,3 @@ export function nicknameFor(deviceKey: string): string {
   const h = hash(`nickname|${deviceKey}`);
   return `${ADJECTIVES[h % ADJECTIVES.length]} ${ANIMALS[Math.floor(h / ADJECTIVES.length) % ANIMALS.length]}`;
 }
-
-export const avatarFor = (deviceKey: string): string => AVATAR_IDS[hash(`avatar|${deviceKey}`) % AVATAR_IDS.length];

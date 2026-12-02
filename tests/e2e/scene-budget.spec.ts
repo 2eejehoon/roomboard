@@ -17,8 +17,8 @@ test.skip(({ isMobile }) => !isMobile, 'the budget is set on a phone (1024² sha
 
 const KINDS = Object.keys(LOOKS.blocks).length;
 const BASE = makeArena(TUNING).defaultBlocks.length; // the default arena's floor
-// My own avatar, the character share (005's budget): its draws are not the map's. Today's model draws 2.
-const AVATAR_DRAWS = 2;
+// My own avatar, the character share (005's budget): its draws are not the map's. The 005 character is one draw (FR-024).
+const AVATAR_DRAWS = 1;
 
 test('007 scene budget per view', async ({ browser }) => {
   test.setTimeout(240_000);

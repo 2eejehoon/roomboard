@@ -8,6 +8,7 @@ const read = (path: string) => readFileSync(new URL(`../../specs/${path}`, impor
 const doc = read('001-realtime-room-board/contracts/websocket.md');
 const brawlDoc = read('004-knockback-brawl/contracts/websocket.md');
 const comboDoc = read('006-skills-combos/contracts/websocket.md');
+const lookDoc = read('005-own-characters/contracts/websocket.md');
 const examples = (text: string, heading: string) => {
   const section = text.split(/^## /m).find((s) => s.startsWith(heading));
   if (!section) throw new Error(`websocket.md has no "## ${heading}" section`);
@@ -19,7 +20,7 @@ const brawlClientExamples = examples(brawlDoc, '클라이언트 → 서버');
 const brawlServerExamples = examples(brawlDoc, '서버 → 클라이언트');
 const comboClientExamples = examples(comboDoc, '클라이언트 → 서버');
 const comboServerExamples = examples(comboDoc, '서버 → 클라이언트');
-const join = { t: 'join', v: 3, deviceKey: '6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b' };
+const join = { t: 'join', v: 4, deviceKey: '6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b' };
 const move = { t: 'move', p: [1, 0, 2], r: 0, a: 'walk' };
 
 describe('protocol schemas match websocket.md', () => {
@@ -45,21 +46,29 @@ describe('protocol schemas match websocket.md', () => {
       new Set(['welcome', 'swing', 'launch', 'landed', 'knocked_out', 'respawned', 'block', 'arena_reset', 'match']),
     );
     for (const e of brawlServerExamples) expect(serverMessageSchema.safeParse(e).error, e.t).toBeUndefined();
-    const documented = new Set([...serverExamples, ...brawlServerExamples].map((e) => e.t));
+    const documented = new Set([...serverExamples, ...brawlServerExamples, ...examples(lookDoc, '서버 → 클라이언트')].map((e) => e.t));
     const types = serverMessageSchema.options.flatMap((o) => ('options' in o ? o.options : [o]).map((x) => x.shape.t.value));
     expect(types.filter((t) => !documented.has(t))).toEqual([]);
   });
 
-  it('every 006 example parses (v3)', () => {
-    expect(PROTOCOL_VERSION).toBe(3);
+  it('every 005 example parses (v4: look, stance)', () => {
+    const ex = examples(lookDoc, '서버 → 클라이언트');
+    expect(ex.map((e) => e.t).sort()).toEqual(['peer_joined', 'stance']);
+    for (const e of ex) expect(serverMessageSchema.safeParse(e).error, e.t).toBeUndefined();
+    const joined = { t: 'peer_joined', peer: { peerId: 'p', nickname: 'n', look: [0, 0, 0], p: [0, 0, 0], r: 0, a: 'idle' } };
+    expect(serverMessageSchema.safeParse(joined).success, 'a look is 8 slots').toBe(false);
+  });
+
+  it('every 006 example parses', () => {
+    expect(PROTOCOL_VERSION).toBe(4);
     expect(comboClientExamples.map((e) => e.t).sort()).toEqual(['move', 'skill']);
     for (const e of comboClientExamples) expect(clientMessageSchema.safeParse(e).error, e.t).toBeUndefined();
     expect(comboServerExamples.map((e) => e.t).sort()).toEqual(['launch', 'swing', 'swing', 'swing']);
     for (const e of comboServerExamples) expect(serverMessageSchema.safeParse(e).error, e.t).toBeUndefined();
-    // Every example of every document says v3.
+    // Every example of every document says v4.
     const versions = [...doc.matchAll(/"v": (\d+)/g), ...brawlDoc.matchAll(/"t": "(?:join|welcome)", "v": (\d+)/g)].map((m) => Number(m[1]));
     expect(versions.length).toBeGreaterThanOrEqual(3);
-    expect(new Set(versions)).toEqual(new Set([3]));
+    expect(new Set(versions)).toEqual(new Set([4]));
   });
 
   it('close codes match the table', () => {

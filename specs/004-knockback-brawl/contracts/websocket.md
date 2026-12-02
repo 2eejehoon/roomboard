@@ -85,7 +85,7 @@
 ### `welcome` (바뀜)
 
 ```json
-{ "t": "welcome", "v": 3, "you": { "peerId": "p_1aQ9", "nickname": "느긋한 고양이", "avatarId": "a3" }, "channel": 1,
+{ "t": "welcome", "v": 4, "you": { "peerId": "p_1aQ9", "nickname": "느긋한 고양이", "look": [1, 0, 3, 2, 4, 0, 1, 2] }, "channel": 1,
   "room": { "id": "AbCdEfGhIj", "title": "카페", "description": "", "roomData": { "version": 1, "themeId": "cafe", "objects": [] } },
   "peers": [], "spawn": [0, 0, 4],
   "arena": { "blocks": [[[3, 1, 5], "dirt", 1], [[4, 0, 4], null, 0]], "fighters": [{ "peerId": "p_1aQ9", "damage": 12, "launch": null, "stocks": null, "gauge": 40 }], "match": null }, "at": 1763400000000 }

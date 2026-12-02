@@ -15,7 +15,7 @@ export const LOOK_SLOTS = [
   { name: 'trim', count: P.trim.length },
   { name: 'eye', count: P.eye.length },
 ] as const;
-export type Look = readonly number[];
+export type Look = number[];
 
 export const lookFor = (deviceKey: string): Look => LOOK_SLOTS.map(({ name, count }) => hash(`look|${name}|${deviceKey}`) % count);
 

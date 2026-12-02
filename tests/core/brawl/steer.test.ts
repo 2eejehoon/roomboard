@@ -56,7 +56,7 @@ async function smashed(d?: [number, number], letGo = false) {
   const s = new RoomSession(room, { filter: createChatFilter([]), sign: async () => 'sig' });
   for (const [i, id] of ['a', 'b'].entries()) {
     s.connect(id);
-    await send(s, id, { t: 'join', v: 3, deviceKey: key(i + 1) }, 0);
+    await send(s, id, { t: 'join', v: 4, deviceKey: key(i + 1) }, 0);
     await send(s, id, { t: 'move', p: [ex + 0.5, 0, ez + 0.5], r: 0, a: 'walk' }, 2000);
   }
   await send(s, 'a', { t: 'move', p: [30.5, 1, 12.5], r: EAST, a: 'idle' }, 10_000);
@@ -105,7 +105,7 @@ describe('BrawlSession: steering and air moves (FR-028·029)', () => {
     expect((await send(s, 'b', { t: 'air', k: 'jump' }, 20_100)).send).toEqual([]); // hitstun ends at 20 300
     const idle = new RoomSession(room, { filter: createChatFilter([]), sign: async () => 'sig' });
     idle.connect('c');
-    await send(idle, 'c', { t: 'join', v: 3, deviceKey: key(3) }, 0);
+    await send(idle, 'c', { t: 'join', v: 4, deviceKey: key(3) }, 0);
     await send(idle, 'c', { t: 'move', p: [ex + 0.5, 0, ez + 0.5], r: 0, a: 'walk' }, 2000);
     expect((await send(idle, 'c', { t: 'air', k: 'jump' }, 3000)).send).toEqual([]);
   });

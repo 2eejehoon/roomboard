@@ -65,7 +65,7 @@ function connect(i) {
     setTimeout(() => reject(new Error(`client ${i}: not in the arena after 10 s`)), 10_000);
     ws.onerror = () => reject(new Error(`client ${i}: socket error`));
     ws.onclose = (e) => c.inArena || reject(new Error(`client ${i}: closed ${e.code} before the arena`));
-    ws.onopen = () => ws.send(JSON.stringify({ t: 'join', v: 3, deviceKey: crypto.randomUUID() }));
+    ws.onopen = () => ws.send(JSON.stringify({ t: 'join', v: 4, deviceKey: crypto.randomUUID() }));
     ws.onmessage = ({ data }) => {
       const now = performance.now();
       if (measuring) [bytes, msgs] = [bytes + data.length, msgs + 1];

@@ -102,7 +102,7 @@ Attachment {
 Participant {
   peerId: string                 // 접속마다 새 랜덤 id (탭마다 다른 참가자)
   nickname: string               // nicknameFor(기기 키)
-  avatarId: string               // avatarFor(기기 키)
+  look: number[]                 // lookFor(기기 키), 005 data-model "모습"
   channel: number                // 1부터
   pose: { p: [x,y,z], r: number, a: AnimState }
   lastMoveAt: number             // 속도 검증용

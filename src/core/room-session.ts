@@ -1,6 +1,7 @@
 // Pure room state machine (plan.md): participants in, messages and closes out. The room DO feeds it socket events.
 import { assignChannel } from './channels.ts';
-import { avatarFor, nicknameFor } from './identity.ts';
+import { nicknameFor } from './identity.ts';
+import { lookFor, type Look } from './look.ts';
 import { validateMove } from './movement.ts';
 import { CLOSE, parseClientMessage, PROTOCOL_VERSION, type ClientMessage, type ServerMessage } from './protocol.ts';
 import { BLOCK_RATE, CHAT_RATE, MOVE_RATE, RateBucket } from './rate-bucket.ts';
@@ -18,7 +19,7 @@ export type RoomInfo = Extract<ServerMessage, { t: 'welcome' }>['room'];
 export type Pose = { p: Vec3; r: number; a: 'idle' | 'walk' | 'run' | 'jump' | 'crouch' };
 // data-model.md "Participant": the socket attachment. Never holds the device key.
 // fighter: set while in the 004 arena (data-model "Fighter", kept in the attachment, R6).
-export type Participant = { peerId: string; nickname: string; avatarId: string; channel: number; pose: Pose; lastMoveAt: number; fighter?: Fighter };
+export type Participant = { peerId: string; nickname: string; look: Look; channel: number; pose: Pose; lastMoveAt: number; fighter?: Fighter };
 export type Outbox = { send: { to: string; msg: ServerMessage }[]; close?: { to: string; code: number } };
 type Chat = Extract<ServerMessage, { t: 'chat' }>;
 // What the signature covers besides the room id (websocket.md `chat.sig`).
@@ -161,7 +162,7 @@ export class RoomSession {
     const me: Participant = {
       peerId,
       nickname: nicknameFor(msg.deviceKey),
-      avatarId: avatarFor(msg.deviceKey),
+      look: lookFor(msg.deviceKey),
       channel: assignChannel(counts),
       pose: { p: spawn, r: 0, a: 'idle' },
       lastMoveAt: now,
@@ -171,7 +172,7 @@ export class RoomSession {
     const welcome: ServerMessage = {
       t: 'welcome',
       v: PROTOCOL_VERSION,
-      you: { peerId, nickname: me.nickname, avatarId: me.avatarId },
+      you: { peerId, nickname: me.nickname, look: me.look },
       channel: me.channel,
       room: this.room,
       peers: peers.map(peerView),
@@ -265,4 +266,4 @@ export class RoomSession {
   }
 }
 
-const peerView = ({ peerId, nickname, avatarId, pose }: Participant) => ({ peerId, nickname, avatarId, ...pose });
+const peerView = ({ peerId, nickname, look, pose }: Participant) => ({ peerId, nickname, look, ...pose });
