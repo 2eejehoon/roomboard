@@ -1,7 +1,8 @@
 import { expect, type Page } from '@playwright/test';
-import { THEME_IDS } from '../../src/core/themes.ts';
+import { THEME_IDS, THEMES } from '../../src/core/themes.ts';
 import { ko } from '../../src/client/i18n/ko.ts';
-import { brightness, enter, newPage, shot, test, themeRoom, withoutWebGL } from './helpers.ts';
+import { TUNING } from '../../src/core/brawl/tuning.ts';
+import { brightness, enter, move, newPage, shot, state, test, themeRoom, withoutWebGL } from './helpers.ts';
 
 // 003 contracts/visual-baseline.md: baseline screens in test-results/visual/ for the operator, plus the checks a machine can make.
 // No pixel comparison: software WebGL renders differ from machine to machine (research R6).
@@ -43,6 +44,33 @@ for (const themeId of THEME_IDS) {
     expect.soft(head.mean / view.mean, "my avatar's head brightness over the view's").toBeGreaterThanOrEqual(0.5);
   });
 }
+
+// 007 US1-2·3 (SC-001, SC-005 operator material): every block kind and durability stage side by side in the first theme's arena,
+// in colour and in grey, where they must still be told apart by pattern and brightness. The blocks are this screen's only (test hook).
+test('blocks: every kind and stage, in colour and in grey', async ({ browser, isMobile }) => {
+  test.setTimeout(120_000);
+  const page = await newPage(browser);
+  await enter(page);
+  await scene3d(page);
+  const e = THEMES[THEME_IDS[0]].arenaEntrance;
+  await move(page, [e[0] + 0.5, 0, e[2] + 0.5]);
+  await expect.poll(async () => (await state(page)).you!.p[0], { timeout: 15_000 }).toBeGreaterThan(20);
+  // The camera looks toward -z from behind me: a row 6 m ahead, one cell up, shows above my avatar's head.
+  const [x, , z] = (await state(page)).you!.p.map(Math.floor);
+  const row: [number[], string, number][] = [['dirt', 1], ...[4, 3, 2, 1].map((hp) => ['stone', hp])].map(([kind, hp], i) => [
+    [x! - TUNING.arena.origin[0] - 2 + i, 2, z! - 6],
+    kind as string,
+    hp as number,
+  ]);
+  await page.evaluate((row) => {
+    const hooks = (window as unknown as { __roomboard: { block(c: number[], k: string, hp: number): void } }).__roomboard;
+    for (const [cell, kind, hp] of row) hooks.block(cell, kind, hp);
+  }, row);
+  await page.waitForTimeout(2000);
+  await shot(page, 'blocks', isMobile);
+  await page.locator('canvas').evaluate((c) => (c.style.filter = 'grayscale(1)'));
+  await shot(page, 'blocks-grey', isMobile);
+});
 
 // US2 (SC-003, SC-005): what a screen fails, as readable lines. Text contrast is WCAG's (4.5:1, 3:1 for large text) against the
 // backgrounds up the tree, translucent ones blended over what is below them (white at the root); on a phone every control is at least 44×44 px; nothing scrolls sideways.
