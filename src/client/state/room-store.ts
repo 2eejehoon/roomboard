@@ -79,6 +79,8 @@ export class RoomStore {
       case 'swing':
       case 'launch':
       case 'match':
+      case 'block':
+      case 'arena_reset':
         return this.set({});
       // room_deleted: the 4001 close that follows ends the connection (room-socket.ts).
     }

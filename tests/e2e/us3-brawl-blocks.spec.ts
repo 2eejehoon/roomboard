@@ -49,11 +49,12 @@ test('US3: 2D buttons place and break, dirt in one hit and stone in four, the sa
   await move(a, [33.5, 1, 9.5]);
   await a.waitForTimeout(500);
   await a.locator('canvas').click();
-  // Held over a few frames: the scene reads keys once per frame, and a CI frame can be longer than a quick press.
-  await a.keyboard.down('KeyF');
-  await a.waitForTimeout(300);
-  await a.keyboard.up('KeyF');
-  // Failed in CI twice (PR #113, #120) and not locally: say where the 3D page stood and what its socket sent and got.
+  // Pressed and let go in one task, so no frame falls in between: the scene must still see it (a long CI frame lost a 300 ms
+  // press, PR #126: the socket log showed no block sent).
+  await a.evaluate(() => {
+    for (const type of ['keydown', 'keyup']) window.dispatchEvent(new KeyboardEvent(type, { code: 'KeyF', key: 'f' }));
+  });
+  // If it fails again: where the 3D page stood and what its socket sent and got.
   await expect
     .poll(async () => (await blocks(b)).length)
     .toBe(before + 1)

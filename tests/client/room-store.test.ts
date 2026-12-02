@@ -146,6 +146,19 @@ describe('RoomStore', () => {
     s.apply({ t: 'peer_left', peerId: 'a' });
     expect(listener).toHaveBeenCalledTimes(1);
   });
+
+  // 007 T011: a block change shows at once, not with the next move message (the 3D arena reads blocks through subscribe).
+  it('tells subscribers about block changes and an arena reset', () => {
+    const s = new RoomStore();
+    s.apply(welcome);
+    const listener = vi.fn();
+    s.subscribe(listener);
+    s.apply({ t: 'block', cell: [3, 1, 3], kind: 'dirt', hp: 1, at: 1 });
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(s.getState().brawl.blocks).toEqual([[[3, 1, 3], 'dirt', 1]]);
+    s.apply({ t: 'arena_reset', at: 2 });
+    expect(listener).toHaveBeenCalledTimes(2);
+  });
 });
 
 // T085: the owner's edit (websocket.md room_updated).

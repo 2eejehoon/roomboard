@@ -55,14 +55,20 @@
 
 ## Phase 3: 블록 — 인스턴싱, 내구 단계, 바뀐 칸만 (US1, FR-007~009)
 
-- [ ] T010 [P] [US1] 단위 테스트 먼저(`tests/client/map-blocks.test.ts`): `blockDelta(prev, next)`가 바뀐 칸만(놓기·부수기·내구 감소) 돌려줌, `stageOf(hp, max, stages)` 경계(돌 4·3·2·1 → 0~3, 흙 1 → 0),
-  종류마다 지오메트리 삼각형 ≤ 30, 아틀라스 칸이 겹치지 않고 전체 ≤ 512², `LOOKS.blocks`의 모든 종류가 `BlockKind`와 같다. 실패 확인.
-- [ ] T011 [US1] spec 표 "20명 블록 변경" 행에 한 칸 변경 업로드 바이트 상한 숫자를 먼저 적고(표 일치 테스트, PR #115 리뷰), `probe`에 프레임의 `bufferData`·`bufferSubData` 바이트(R3)를 더하고, `scene-budget.spec`에 줄 추가 먼저: 개발 훅 `fillBlocks(2000)`(가게 상태만 바꿈, 서버 없음) 뒤 블록 삼각형 ≤ 60k·드로우 ≤ 종류 수, 기본 경기장 블록 ≤ 30k,
-  `setBlock` 한 칸 변경 프레임의 업로드 바이트 ≤ 상한(인스턴스 몇 개 분량). main(`key={blocks.length}`)에서 실패 확인(전체 버퍼 재생성).
-- [ ] T012 [US1] `Arena.tsx`: 종류별 고정 용량 `InstancedMesh`, 칸 → 번호 지도, 바뀐 칸만 `setMatrixAt` + `addUpdateRange`, 충돌체는 칸 키로 바뀐 칸만(R3). T011 통과 확인.
-- [ ] T013 [US1] `room3d/map/blocks.ts`·`atlas.ts`: 흙(둥근 윗면, 알갱이)·돌(모따기, 줄눈·결) 지오메트리, 시드 고정 절차적 아틀라스, `stage` 인스턴스 속성으로 금 간 단계(R3).
-  `LOOKS.blocks`에 `shape`·`tile`·`stages`(data-model). 2D 옆 그림은 그대로 `color`를 읽는지 확인.
-- [ ] T014 [US1] visual.spec에 블록 모음 기준 화면(종류 × 단계)과 흑백 변환 화면을 더한다(US1 시나리오 2·3, SC-001·SC-005 운영자 판정 자료). `CREDITS.md` 행.
+- [X] T010 [P] [US1] 단위 테스트 먼저(`tests/client/map-blocks.test.ts`): `blockDelta`가 바뀐 칸만(놓기·부수기·내구 감소·종류 바뀜), `stageOf` 경계(돌 4·3·2·1 → 0~3, 흙 1 → 0),
+  종류마다 지오메트리 삼각형 ≤ 30이고 정확히 1m 칸, 종류마다 모양이 다름, 아틀라스 칸이 겹치지 않고 ≤ 512², 같은 아틀라스가 매번 같음, 흙·돌 밝기 차이, 돌 단계마다 더 어두움,
+  `updateBlocks`가 한 칸 변경에 인스턴스 하나만 쓰고 지운 칸에 마지막 인스턴스를 옮김. 모듈 없음으로 실패 확인(`updateBlocks`는 옮기는 줄을 지우면 실패하는 것도 확인).
+- [X] T011 [US1] spec 표 "20명 블록 변경" 행에 한 칸 변경 업로드 1KB를 먼저 적고, `probe`에 `bufferData`·`bufferSubData` 바이트, 개발 훅 `block(cell, kind, hp)`(이 화면의 가게 상태만),
+  `scene-budget.spec` 첫 테마 경기장에서 한 칸 변경 업로드 ≤ 1KB, 2,000칸에서 본 드로우 ≤ 종류 수 + 15 + 아바타, 더한 블록 하나당 삼각형 ≤ 30, 그림자 ≤ 본.
+  - 실패 확인(main의 `Arena.tsx`): `one block change uploaded bytes 37768 > 1024`.
+  - 같이 찾은 버그: `RoomStore.apply`가 `block`·`arena_reset`에서 구독자에게 알리지 않아, 블록 변경이 다음 이동 메시지가 올 때까지 화면에 늦게 보였다.
+    `tests/client/room-store.test.ts`에 먼저 넣고(실패 확인) 고쳤다.
+- [X] T012 [US1] `Arena.tsx` + `map/blocks.ts`의 `blockMeshes`·`updateBlocks`: 종류별 고정 용량(경기장 칸 수) `InstancedMesh`, 지운 칸에 마지막 인스턴스를 옮기고 쓴 칸만 `addUpdateRange`.
+  충돌체는 칸 키 그대로(React가 바뀐 칸만 붙이고 뗀다).
+  - 결과(2026-11-30, 컨테이너): 한 칸 변경 68바이트(행렬 64 + 칸 4). 2,000칸 본 드로우 11(블록 2), 본 삼각형 49.7k(블록 약 42.8k: 돌 20·흙 22삼각형).
+- [X] T013 [US1] `map/blocks.ts`: 흙(넓게 깎고 가운데가 부푼 윗면, 알갱이·자갈)·돌(좁은 모따기, 줄눈 벽돌 무늬) 지오메트리, 시드 고정 아틀라스 256², `aTile` 인스턴스 속성으로 금 간 단계.
+  `LOOKS.blocks`에 `shape`·`tile`·`stages`. 2D 옆 그림은 그대로 `color`를 읽는다. `CREDITS.md`에 런타임 생성 행.
+- [ ] T014 [US1] visual.spec에 블록 모음 기준 화면(종류 × 단계)과 흑백 변환 화면을 더한다(US1 시나리오 2·3, SC-001·SC-005 운영자 판정 자료).
 - [ ] T015 [US3] 텍스처 증가 원인(R9): bench에서 19명 입장·퇴장만 반복해 텍스처 수가 돌아오는지 보고, 원인 쪽에서 고친다. 결과를 R1 아래에 적는다.
 
 ## Phase 4: 섬·하늘·배경 (US1 시나리오 1, FR-010·011)

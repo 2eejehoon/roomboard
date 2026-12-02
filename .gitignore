@@ -6,3 +6,4 @@ dist/
 test-results/
 .agent/
 worker-configuration.d.ts
+.venv-bpy/

@@ -8,7 +8,8 @@ permissions:
 jobs:
   ci:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # main's runs already took 12~14.5 min (126 E2E on software WebGL); 15 cut PR #122's E2E off mid-run.
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
