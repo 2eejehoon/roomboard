@@ -12,6 +12,7 @@ export function inspect(buf) {
   const gltf = JSON.parse(buf.toString('utf8', 20, 20 + jsonLen));
   const binStart = 20 + jsonLen + 8;
   const acc = gltf.accessors ?? [];
+  /** @type {{ name: string, skin: number, tris: number, attrs: string, morphs: number, prims: number }[]} */
   const meshes = (gltf.nodes ?? [])
     .filter((/** @type {any} */ n) => n.mesh !== undefined)
     .map((/** @type {any} */ n) => {
@@ -22,9 +23,11 @@ export function inspect(buf) {
         tris: prims.reduce((/** @type {number} */ t, /** @type {any} */ p) => t + Math.floor(acc[p.indices ?? p.attributes.POSITION].count / 3), 0),
         attrs: prims.map((/** @type {any} */ p) => Object.keys(p.attributes).sort().join(',')).join('|'),
         morphs: prims[0]?.targets?.length ?? 0,
+        prims: prims.length,
       };
     });
   const images = (gltf.images ?? []).map((/** @type {any} */ img) => {
+    if (img.bufferView === undefined || img.mimeType !== 'image/png') return null; // reported by check()
     const view = gltf.bufferViews[img.bufferView];
     const at = binStart + (view.byteOffset ?? 0);
     return { bytes: view.byteLength, w: buf.readUInt32BE(at + 16), h: buf.readUInt32BE(at + 20) }; // PNG IHDR
@@ -51,11 +54,17 @@ export function check(buf, budget) {
   cap('file', 'skins', info.skins.length, 1);
   cap('skin', 'joints', Math.max(...info.skins), budget.bones.joints);
   for (const m of info.meshes) {
+    // three draws one call per primitive; body and hair merge into one, so each part must be one primitive
+    cap(m.name, 'primitives', m.prims, budget.draws.perCharacter);
     if (m.skin !== body.skin) over.push(`${m.name} is not on the body's skin`);
     if (m.attrs !== body.attrs || m.morphs !== body.morphs) over.push(`${m.name} attributes differ from body`);
   }
   cap('file', 'images', info.images.length, budget.texture.images);
   for (const img of info.images) {
+    if (!img) {
+      over.push('image is not an embedded PNG');
+      continue;
+    }
     cap('image', 'width', img.w, budget.texture.size);
     cap('image', 'height', img.h, budget.texture.size);
     cap('image', 'KB', Math.ceil(img.bytes / 1024), budget.texture.KB);
@@ -64,7 +73,11 @@ export function check(buf, budget) {
   for (const [lod, limit] of /** @type {const} */ ([['', budget.triangles.lod0], ['-lod1', budget.triangles.lod1]])) {
     const own = info.meshes.filter((m) => (lod ? m.name.endsWith(lod) : !m.name.includes('-lod')));
     const kinds = [...new Set(own.map((m) => m.name.split('-')[0]))];
-    if (!kinds.includes('body')) continue;
+    if (!own.length) continue;
+    if (!kinds.includes('body')) {
+      over.push(`LOD${lod ? 1 : 0} parts without a body${lod}`);
+      continue;
+    }
     const sum = kinds.reduce((n, k) => n + Math.max(...own.filter((m) => m.name.split('-')[0] === k).map((m) => m.tris)), 0);
     cap(kinds.join('+'), `LOD${lod ? 1 : 0} triangles`, sum, limit);
   }

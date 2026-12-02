@@ -31,12 +31,12 @@ function glb(json: object): Buffer {
   return Buffer.concat([head, Buffer.from(text)]);
 }
 const ATTRS = { POSITION: 1, NORMAL: 1, COLOR_0: 1, JOINTS_0: 1, WEIGHTS_0: 1 };
-type Part = { name: string; tris: number; attrs?: object; skin?: number };
+type Part = { name: string; tris: number; attrs?: object; skin?: number; prims?: number };
 const file = (parts: Part[], { materials = 1, joints = [21] }: { materials?: number; joints?: number[] } = {}) =>
   glb({
     asset: { version: '2.0' },
     accessors: [...parts.map((p) => ({ count: p.tris * 3 })), { count: 10 }],
-    meshes: parts.map((p, i) => ({ primitives: [{ indices: i, attributes: p.attrs ?? ATTRS, targets: [{ POSITION: parts.length }] }] })),
+    meshes: parts.map((p, i) => ({ primitives: Array.from({ length: p.prims ?? 1 }, () => ({ indices: i, attributes: p.attrs ?? ATTRS, targets: [{ POSITION: parts.length }] })) })),
     nodes: parts.map((p, i) => ({ name: p.name, mesh: i, skin: p.skin ?? 0 })),
     materials: Array.from({ length: materials }, () => ({})),
     skins: joints.map((n) => ({ joints: Array.from({ length: n }, (_, i) => i) })),
@@ -56,6 +56,10 @@ describe('check.mjs', () => {
   it('fails only the items over', () => {
     const over = check(file([{ name: 'body', tris: 9000 }, { name: 'hair-0', tris: 1500 }, { name: 'body-lod1', tris: 2600 }], { materials: 2, joints: [25] }), budget);
     expect(over).toEqual(['file materials 2 > 1', 'skin joints 25 > 24', 'body+hair LOD0 triangles 10500 > 10000', 'body LOD1 triangles 2600 > 2500']);
+  });
+  it('fails LOD1 parts without a body-lod1, and a part with two primitives', () => {
+    expect(check(file([{ name: 'body', tris: 100 }, { name: 'hair-0-lod1', tris: 3000 }]), budget)).toEqual(['LOD1 parts without a body-lod1']);
+    expect(check(file([{ name: 'body', tris: 100, prims: 2 }]), budget)).toEqual(['body primitives 2 > 1']);
   });
   it('fails a part that cannot merge with the body (attributes, morph targets or skin differ)', () => {
     const over = check(file([{ name: 'body', tris: 100 }, { name: 'hair-0', tris: 100, attrs: { POSITION: 1, NORMAL: 1 } }, { name: 'hair-1', tris: 100, skin: 1 }], { joints: [21, 21] }), budget);
