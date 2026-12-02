@@ -23,7 +23,7 @@ import { TUNING } from '../../../core/brawl/tuning.ts';
 import { Arena, ARENA, Entrance } from './Arena.tsx';
 import { drawn, fitShadow, SHADOW, shadowArea } from './lights.ts';
 import { frameStats, perfShown, perfText } from './perf.ts';
-import { feetY, nextSend, onStorePose, resendAt } from '../send-rule.ts';
+import { crouchSend, feetY, nextSend, onStorePose } from '../send-rule.ts';
 import { Avatar, DamageLabel, RemoteAvatar, shadowed, Trail } from './RemoteAvatar.tsx';
 import { TouchControls, type Touch } from './TouchControls.tsx';
 import { swingsShown } from '../../test-hooks.ts';
@@ -322,7 +322,7 @@ function Me({ store, move, brawl, avatarId, build, setBuild, touchRef }: MeProps
   const own = useRef(store.getState().you);
   const sending = useRef(false);
   const crouched = useRef(false);
-  // Server time of my last crouch change, until it is known to have landed outside my hitstun (resendAt).
+  // Server time of my last crouch send, until it is known to have landed outside my hitstun (crouchSend).
   const crouchAt = useRef<number | null>(null);
   const [[x, y, z]] = useState(() => store.getState().you?.p ?? [0, 0, 0]);
 
@@ -412,17 +412,12 @@ function Me({ store, move, brawl, avatarId, build, setBuild, touchRef }: MeProps
     }
     const v = h.currLinVel;
     const driving = !crouch && (keys.forward || keys.backward || keys.leftward || keys.rightward || jump || stick.active);
-    let anim = nextSend(driving, sending.current, [v.x, v.y, v.z]);
-    // Every move while crouched says so: the server takes the crouch from the last move.a (006 R3), and drops it during my
-    // hitstun, so a change made before the stun ended goes again then (PR #122 review).
+    // The crouch rides on nextSend and goes again after my hitstun if the server may have dropped it (crouchSend).
     const b = store.getState().brawl;
     const now = serverNow(b, Date.now());
-    const again = resendAt(crouchAt.current, b.stunUntil);
-    const force = again !== null && now >= again;
-    if (crouch) anim = !crouched.current || sending.current || force ? 'crouch' : null;
-    else if (crouched.current || force) anim ??= 'idle';
-    crouchAt.current = crouch !== crouched.current ? now : force ? null : crouchAt.current;
-    crouched.current = crouch;
+    const state = { crouch, wasCrouched: crouched.current, sending: sending.current, sentAt: crouchAt.current, stunUntil: b.stunUntil, now };
+    const { anim, force, sentAt } = crouchSend(state, nextSend(driving, sending.current, [v.x, v.y, v.z]));
+    [crouchAt.current, crouched.current] = [sentAt, crouch];
     if (!anim) return;
     sending.current = anim !== 'idle' && anim !== 'crouch';
     const r = euler.setFromQuaternion(h.currQuat).y;

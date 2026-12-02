@@ -15,6 +15,17 @@ export function nextSend(driving: boolean, wasSending: boolean, [vx, vy, vz]: Ve
 // so it goes again at the stun's end (PR #122 review). Server times; null = nothing to resend.
 export const resendAt = (changedAt: number | null, stunUntil: number) => (changedAt !== null && changedAt < stunUntil ? stunUntil : null);
 
+// The 3D scene's crouch on top of nextSend (`next`): every move while crouched says so (the server takes the crouch from the
+// last move.a, 006 R3), standing up sends idle once, and any of these sent before my stun ended goes again at its end
+// (resendAt): a crouch resent at a landing inside the stun was dropped for good otherwise (PR #122 review). Server times.
+type Crouch = { crouch: boolean; wasCrouched: boolean; sending: boolean; sentAt: number | null; stunUntil: number; now: number };
+export function crouchSend({ crouch, wasCrouched, sending, sentAt, stunUntil, now }: Crouch, next: Pose['a'] | null) {
+  const again = resendAt(sentAt, stunUntil);
+  const force = again !== null && now >= again;
+  const anim = crouch ? (!wasCrouched || sending || force ? 'crouch' : null) : wasCrouched || force ? (next ?? 'idle') : next;
+  return { anim, force, sentAt: anim === 'crouch' || crouch !== wasCrouched ? now : force ? null : sentAt };
+}
+
 // A store pose I did not send: a correction or a new welcome. The server rejects a move that arrives too soon after the last
 // one (validateMove times arrivals), so network jitter can bring a correction a step or two behind me. Snapping back would
 // rubber-band me mid-run; the server takes my next move instead, so resend where I am (the rejected move may have been my last).
