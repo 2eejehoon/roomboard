@@ -28,7 +28,8 @@ spec의 이름 ↔ 코드 키. 값은 spec과 research R8의 초기값이다. 00
 | 게이지 칸·최대·점수(FR-017) | `gauge.bar`, `gauge.max`, `gauge.perDealt`, `gauge.perTaken` | 100, 300, 2, 3 |
 | 가드 캔슬 시간·밀쳐내기(FR-020) | `guardCancel.extraMs`, `guardCancel.cost`, `guardCancel.strength`, `guardCancel.angleDeg` | 250, 100, 8, 10 |
 | 버스트(FR-021) | `burst.stamina`, `burst.radius`, `burst.strength`, `burst.angleDeg`, `burst.invulnMs`, `burst.minHits` | 50, 1.5, 6, 30, 200, 2 |
-| 휴대폰 밀기 기준(FR-004) | `touch.pushFraction` | 0.5 |
+| 휴대폰 밀기 기준·방향 들고 있기(FR-004, R3·R8) | `touch.pushFraction`, `touch.holdMs` | 0.5, 100 ms |
+| 3D 앞·뒤 판정 내적(spec Assumptions, R3) | `skillDir.dot` | 0.5(≥ 0.5 앞, ≤ −0.5 뒤) |
 
 ### 기술 표 (`skills`)
 
@@ -65,7 +66,7 @@ spec의 이름 ↔ 코드 키. 값은 spec과 research R8의 초기값이다. 00
 | 필드 | 규칙 |
 |---|---|
 | gauge | 0~`gauge.max`. 때리면 준 피해 × `perDealt`, 맞으면 받은 피해 × `perTaken`(막은 피해 포함, 밀쳐내기는 피해 0이라 0). 넉아웃·재시작에도 남김(새 fighter에 옮김), 판 시작·끝과 경기장을 떠날 때(fighter 삭제) 0 |
-| crouching | 마지막으로 받아들인 `move.a === 'crouch'`(R3). 경직 중에 온 `move`의 `a`는 바꾸지 않는다(spec 엣지 케이스) |
+| crouching | 마지막으로 받아들인 `move.a === 'crouch'`(R3). 경직 중에 온 `move`의 `a`는 바꾸지 않는다(spec 엣지 케이스). 착지(`landed`, `pose.a` = `idle`)하면 false |
 | readyAt | 다음 기술(어느 계열이든)을 쓸 수 있는 시각 = 타격 시각 + 그 스윙의 타격 정지 + 그 기술의 다시 쓰기 시간(004 `cooldownUntil` 셋을 하나로, 아래). 예외는 연속기의 다음 타(`chain`)와 캔슬(`cancel`) |
 | chain | `{ step, at }`: 연속기 단계(1~3, 분기는 끝)와 그 타의 타격 시각. 다음 단계는 `at + cooldownMs` 이후 `jabChainMs` 안(FR-005) |
 | cancel | `{ tier, from, until }` 또는 null. 맞힌 타격(막힘·빗나감 아님)마다 `from` = 타격 시각 + 그 스윙의 타격 정지, `until` = `from` + `cancel.windowMs`. 그 안의 같거나 뒤 단계 기술은 다시 쓰기 시간을 무시한다(FR-016) |

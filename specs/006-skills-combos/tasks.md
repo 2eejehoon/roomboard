@@ -123,10 +123,28 @@
 
 **Independent Test**: T015 통과, quickstart 1.
 
-- [ ] T015 [P] [US1] `tests/client/brawl-input.test.ts`에 더함: PC 키 J·K·L·O + Q(위)·C(아래) → `skill {k, d}`, 앞·뒤는 이동 입력과 보는 방향의 내적(≥ 0.5 / ≤ −0.5), 위·아래 + 강은 `hold` 없이 바로.
+- [x] T015 [P] [US1] `tests/client/brawl-input.test.ts`에 더함: PC 키 J·K·L·O + Q(위)·C(아래) → `skill {k, d}`, 앞·뒤는 이동 입력과 보는 방향의 내적(≥ 0.5 / ≤ −0.5), 위·아래 + 강은 `hold` 없이 바로.
   휴대폰: 버튼을 누른 뒤 0.1초 안에 버튼 크기의 절반 넘게 밀면 위·아래, 못 넘으면 방향 없음. 방어 버튼을 아래로 밀면 앉아 방어. 2D: 기술 방향 순환(없음 → 앞 → 위 → 아래) 값이 `d`. 실패 확인.
-- [ ] T016 [US1] `src/client/brawl/input.ts`, `room3d/Scene.tsx`(KEYS에 Q·C·Z·X·O), `room3d/TouchControls.tsx`(필살 버튼, 밀기 방향, 44×44px), `room2d/ArenaSide.tsx`(기술 방향·앉기·필살 버튼), `i18n/ko.ts`. T015 통과.
-- [ ] T017 [US1] `tests/e2e/us1-combo-moves.spec.ts`(브라우저 2개: PC 3D + 휴대폰 화면 3D, US1 시나리오 1~4): 같은 조합에서 같은 `swing.move`(테스트 훅). 2D 하나로도 같다. 실패 확인 뒤 통과.
+  → 실패 확인: `skillDir`·`pushOf`·`touchPush`·`SKILL_KEYS`·`SKILL_DIRS`가 없고, `skill`에 `d`가 없고, 위 + 강이 `hold`를 보냄(새 검사 9개, 기존 4개는 `d` 기대로 바뀜).
+    0.1초와 내적 0.5는 조정표 `touch.holdMs`·`skillDir.dot`으로 더했다(data-model, 키 검사 실패 확인). 다시 쓰기 시간이 하나(Phase 2)라 화면의 `readyAt`도 내 모든 `swing`에서 받는다:
+    `brawl-store.test.ts`의 "잽만 따름" 검사를 바꿔 실패 확인(0 ≠ 21000).
+- [x] T016 [US1] `src/client/brawl/input.ts`, `room3d/Scene.tsx`(KEYS에 Q·C·Z·X·O), `room3d/TouchControls.tsx`(필살 버튼, 밀기 방향, 44×44px), `room2d/ArenaSide.tsx`(기술 방향·앉기·필살 버튼), `i18n/ko.ts`. T015 통과.
+  → Z·X는 옆걸음 동작과 함께 T026에서 더한다(동작 없는 키를 두지 않음). 앉기: 3D는 C(또는 방어 버튼을 아래로 민 동안) 서서 걷지 않고 그동안 보내는 `move`는 모두 `crouch`, 2D는 앉기/일어서기 버튼이고 칸 이동은 일어선다.
+    휴대폰 버튼은 56px. ecctrl 버튼이 `pointerdown` 전파를 막아 감싼 쪽은 capture 단계로 받는다. 브라우저가 `pointermove`를 다음 프레임에 넘기므로 0.1초가 지난 뒤 다음 프레임까지 온 밀기는 센다(E2E에서 긴 프레임 동안 타이머가 먼저 "방향 없음"으로 정한 것을 찾아 고침).
+    필살 버튼은 보이지만 서버가 Phase 7·8 전까지 무시한다.
+    PR #122 리뷰: 서버는 경직 중의 `move.a`를 버리므로, 화면이 내 경직 끝(`hits[].stunMs`)을 기억하고 그 전에 바꾼 앉기를 경직이 끝날 때 한 번 다시 보낸다(`resendAt`, 같은 자세도 보내는 `move(…, force)`).
+    바뀜만이 아니라 앉은 채 보낸 모든 `crouch`(착지 때 다시 보내는 것 포함)를 기억한다(`crouchSend`, 리뷰: 경직 중 착지 때 보낸 앉기가 버려짐, 테스트 먼저 실패 확인).
+    방어 버튼을 민 채 경기장을 떠나 버튼이 사라지면 앉기를 푼다. 날며 놓아 버려진 강의 모으기는 위·아래 + 강이 지운다(남으면 놓을 때 일반 강이 한 번 더 나감, 테스트 먼저 실패 확인).
+    착지(`landed`)는 `pose.a`를 `idle`로 두므로 서버의 앉기도 끝낸다(2D는 `you.a`로 앉기를 읽음). 3D에서 C를 누르고 있으면 착지 뒤 다시 보내는 `move`가 `crouch`다. `brawl-session.test.ts`에 먼저 더해 실패 확인.
+    휴대폰 기술 버튼도 밀기가 없으면 앞·뒤를 이동 방향과 보는 방향으로 정한다(FR-004 "앞·뒤는 조이스틱", PC와 같은 `skillDir`, `withSide` 테스트 먼저 실패 확인). 테스트를 먼저 더해 실패를 확인했다(`stunUntil` 없음, `resendAt` 없음, 같은 자세를 다시 보내지 않음).
+- [x] T017 [US1] `tests/e2e/us1-combo-moves.spec.ts`(브라우저 2개: PC 3D + 휴대폰 화면 3D, US1 시나리오 1~4): 같은 조합에서 같은 `swing.move`(테스트 훅). 2D 하나로도 같다. 실패 확인 뒤 통과.
+  → `swing.move`는 테스트 훅 대신 Playwright가 받은 소켓 프레임에서 읽는다(제품 코드 변경 없음). PC 3D는 desktop 프로젝트, 휴대폰 3D는 mobile 프로젝트(Pixel 7)에서 같은 테스트가 돌고, 둘 다 2D 화면과 짝이다.
+    실패 확인: 화면 변경 없이 돌리면 C + J가 `lowKick` 대신 `jab1`. 통과: desktop·mobile 각각, 004 brawl·us1-move E2E 25개도 통과.
+    CI(run 46584654022)에서 두 프로젝트가 실패했다(로컬은 통과). CPU를 6배 느리게(`Emulation.setCPUThrottlingRate`) 해 재현했다: 3D 화면이 매 프레임 키·버튼을 읽어
+    한 프레임보다 짧은 누름(느린 휴대폰, CI의 소프트웨어 3D)을 놓쳤고, 첫 키는 3D 몸이 로드되기 전에 눌렸고, 잽·낮은 발차기가 1m 앞 상대를 밀어내 띄우기가 빗나갔다.
+    고침: Scene이 키·버튼이 눌린 순간을 기록해 다음 프레임에 한 번 센다. E2E는 첫 잽을 될 때까지 다시 누르고, 상대는 띄우기 직전에만 1m 앞에 둔다. 6배 느리게 두 프로젝트 2회씩 통과.
+    main의 #127(같은 원인, 키만)과 합칠 때 키·버튼을 모두 세는 이 방식 하나로 남겼다(#127의 us3 E2E 통과). CI 작업 시간 상한은 15분에서 25분으로 올렸다:
+    main의 실행도 12~14.5분이었고, 이 PR의 E2E가 15분에 잘렸다(run 46588229384, 단위 918 통과 뒤 E2E 도중 취소).
 
 ## Phase 4: User Story 2 — 연속기 (P1)
 

@@ -37,7 +37,7 @@ export function RoomPage({ id }: { id: string }) {
   const [store] = useState(() => new RoomStore());
   const state = useSyncExternalStore(store.subscribe, store.getState);
   const socket = useRef<RoomSocket | null>(null);
-  const move = useCallback<RoomSocket['move']>((p, r, a, d) => socket.current?.move(p, r, a, d), []);
+  const move = useCallback<RoomSocket['move']>((p, r, a, d, force) => socket.current?.move(p, r, a, d, force), []);
   const chat = useCallback((text: string) => socket.current?.chat(text), []);
   const brawl = useCallback<RoomSocket['brawl']>((msg) => socket.current?.brawl(msg), []);
   const [webgl] = useState(hasWebGL);
