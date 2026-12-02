@@ -154,6 +154,8 @@
   늦으면 1타, 분기 뒤 약은 새 jab1, 다시 쓰기 시간은 계열과 상관없이 하나(`readyAt`: 잽 뒤 강·잡기·필살도 기다림, 연속기 다음 타·캔슬만 예외). 실패 확인.
 - [ ] T019 [P] [US2] `tests/client/brawl-store.test.ts`에 더함(FR-023): `hits[].real` ≥ 2면 "real HIT", `at + stunMs`까지 다음 타가 없으면 `lingerMs` 뒤 지움, 넉아웃이면 바로 지움, 2D 글 기록에 한 줄. 실패 확인.
 - [ ] T020 [US2] `fighter.ts`(chain), `src/client/brawl/store.ts`·`looks.ts`(`comboHit`), 3D 머리 위 "N HIT", 2D 글 기록, i18n. T018·T019 통과.
+  PR #122 리뷰 제안(넘겨받음): 3D의 앞·뒤는 지금 몸의 속도(`h.currLinVel`)로 정해 W와 J를 같은 프레임에 누르거나 내 타격 정지 중(속도 0)이면 `none`이 된다.
+  분기(앞 + 약 → push)가 이 때문에 빗나가므로, 키·조이스틱 입력을 카메라 방향으로 바꾼 벡터로 정하게 고치고 T021의 분기 E2E로 확인한다(휴대폰 `touchRef.side`도 같은 함수).
 - [ ] T021 [US2] `tests/e2e/us2-combo-chain.spec.ts`(브라우저 2개, US2 시나리오 1·2): 0% 상대에게 4타 → 맞은 쪽 화면에 "4 HIT", 분기 방향마다 `swing.move`. 실패 확인 뒤 통과.
 
 ## Phase 5: User Story 3 — 띄우고 쫓아가 공중에서 친다 (P2)
