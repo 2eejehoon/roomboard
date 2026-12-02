@@ -46,8 +46,9 @@ export function poseOf(i: PoseInput, now: number, t: Tuning): PoseOut {
   if (i.ko && now < i.ko.respawnAt && now >= i.ko.at) return hurt('KO');
   if (i.ko && within(i.ko.respawnAt, MS.getUpMs)) return own('GetUp', 'once', (now - i.ko.respawnAt) / MS.getUpMs);
 
-  // flying: from a launch until it lands
-  const flying = i.launch && now >= i.launch.at && !(i.landed && i.landed.at >= i.launch.at && now >= i.landed.at) ? i.launch : null;
+  // flying: from a launch until it lands, or until a knock-out ends it (the server sends no landed then)
+  const ended = (e?: { at: number }) => !!e && i.launch && e.at >= i.launch.at && now >= e.at;
+  const flying = i.launch && now >= i.launch.at && !ended(i.landed) && !ended(i.ko) ? i.launch : null;
   const struck = flying && i.hit && i.hit.at === flying.at ? i.hit : null;
   if (flying && ((flying.cause === 'hit' && struck && struck.s >= MS.flyFrom) || flying.cause === 'dash')) return hurt('Fly');
   if (flying && (flying.cause === 'wall' || flying.cause === 'bounce')) return now < flying.at + MS.bounceMs ? hurt('Bounce', 'once', (now - flying.at) / MS.bounceMs) : hurt('Fly');

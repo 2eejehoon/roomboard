@@ -88,6 +88,13 @@ describe('poseOf (005 FR-013~016, research R6)', () => {
     expect(at(ko, 4400).clip).toBe('Stance');
   });
 
+  it('a flight that ends in a knock-out ends there (no landed comes): standing after the respawn (PR #130 review)', () => {
+    const fell = { launch: { at: 500, cause: 'hit' as const }, hit: { at: 500, hitstopMs: 0, stunMs: 0, s: 50 }, ko: { at: 1000, respawnAt: 4000 } };
+    expect(at(fell, 800).clip).toBe('Fly');
+    expect(at(fell, 4000 + T.pose.getUpMs).clip).toBe('Stance');
+    expect(at({ ...fell, launch: { at: 500, cause: 'recover' } }, 5000).clip).toBe('Stance');
+  });
+
   it('priority (FR-015): knock-out > flying > flinch > tech > roll > attack > guard > jump > move', () => {
     const all: Partial<PoseInput> = {
       a: 'jump',
