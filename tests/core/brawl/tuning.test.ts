@@ -16,6 +16,7 @@ const numbers = (cell: string) => [...cell.replaceAll('−', '-').matchAll(/-?\d
 
 const doc004 = read('004-knockback-brawl');
 const doc006 = read('006-skills-combos');
+const doc005 = read('005-own-characters');
 // 006 "기술 표": one row per skill (some rows name several ids), columns as in the header below.
 const skillRows = rows(section(doc006, '### 기술 표')).map((cells) => ({ ids: ticks(cells[0]), cells }));
 const SKILLS = skillRows.flatMap((r) => r.ids);
@@ -29,7 +30,7 @@ const expand = (key: string): string[] => {
   if (key.endsWith('?')) return withCost.includes(key.split('.')[1]) ? [key.slice(0, -1)] : [];
   return [key];
 };
-const tableRows = [...rows(section(doc004, '## 조정표')), ...rows(section(doc006, '## 조정표'))];
+const tableRows = [...rows(section(doc004, '## 조정표')), ...rows(section(doc006, '## 조정표')), ...rows(section(doc005, '## 조정표'))];
 const docKeys = [...new Set(tableRows.flatMap((cells) => ticks(cells[1]).flatMap(expand)))].sort();
 
 // Arrays are values (a range, a cell, a list of cells), not further keys.

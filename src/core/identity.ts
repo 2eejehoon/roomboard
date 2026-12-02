@@ -37,7 +37,7 @@ export const AVATAR_SKINS: Readonly<Record<string, string>> = {
 };
 
 // FNV-1a with a murmur3 finalizer: synchronous, dependency-free and well spread for UUID input.
-function hash(s: string): number {
+export function hash(s: string): number {
   let h = 0x811c9dc5;
   for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193);
   h = Math.imul(h ^ (h >>> 16), 0x85ebca6b);
