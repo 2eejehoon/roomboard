@@ -7,3 +7,4 @@ test-results/
 .agent/
 worker-configuration.d.ts
 .venv-bpy/
+public/assets/characters/*-testpose.glb

@@ -2,8 +2,8 @@
 # Body and hair are signed distance fields (smooth unions of round cones and ellipsoids) meshed with marching cubes, so the
 # surface is one seamless piece; the body is skinned with automatic weights to a 21-bone rig; eyes have eyeballs, irises,
 # lids with a blink shape key; ambient occlusion is baked into vertex colours. Blender Z-up, front -Y, metres (x2 at export).
-# Parts share the rig and are merged into one mesh at runtime (research R3): body.glb (body and face), hair-N.glb (one per
-# hair style), clips.glb (animations only). Vertex colour R = slot index (style.json "slots", index * slotStep / 255),
+# Parts share the rig and are merged into one mesh at runtime (research R3): one file characters.glb holds the meshes body (body and
+# face), hair-N (one per hair style) and the clips. Vertex colour R = slot index (style.json "slots", index * slotStep / 255),
 # G = ambient occlusion term, B = pattern weight (blush on skin, sheen on hair). Colours are uniforms, so every look shares the files.
 import bpy, bmesh, json, math, os, subprocess, sys
 import numpy as np

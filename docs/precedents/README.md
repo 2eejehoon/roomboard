@@ -67,6 +67,7 @@
 | [2026-11-27-own-assets](2026-11-27-own-assets.md) | 에셋은 CC0 또는 생성 스크립트로 직접 만든 것 (헌법 2.1.0) | 유효 |
 | [2026-11-30-character-style](2026-11-30-character-style.md) | 005 캐릭터: 스크립트 생성, 대표 캐릭터 v2 스타일, 측정 기준 예산 | 유효 |
 | [2026-12-01-character-parts-one-file](2026-12-01-character-parts-one-file.md) | 005 캐릭터 부위: 한 파일, 윗옷 모양은 몸의 구역 칸 | 유효 |
+| [2026-12-02-pose-selection](2026-12-02-pose-selection.md) | 005 동작 선택: 벽 튕김은 바닥 튕김 동작, 약한 넉백은 움찔만, 길이는 조정표 `pose` | 유효 |
 | [2026-11-27-self-made-map-spec](2026-11-27-self-made-map-spec.md) | 007 자체 제작 맵 스펙: 성능 예산을 먼저, clarify 답은 세션이 정함 | 일부 대체됨(조명 수) |
 | [2026-11-27-map-lighting-for-characters](2026-11-27-map-lighting-for-characters.md) | 007 조명: 캐릭터가 돋보이는 키·필·림, 맵 품질 기준을 캐릭터와 같게 | 유효 |
 | [2026-11-27-skills-combos-spec](2026-11-27-skills-combos-spec.md) | 006 스킬 구성과 콤보: 방향 + 네 버튼, 콤보 창 안에서만 경직 상한 0.6초 | 일부 대체됨(재포위) |

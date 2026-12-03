@@ -56,14 +56,20 @@
     - 동작을 모든 채널 강제 샘플링으로 내보내면 JSON이 88KB(동작 7개) → 키를 넣은 채널만 내보내 29KB.
     - v2와 같은 색으로 나란히 찍어 같음을 확인. 목둘레 어깨 쪽 들쭉날쭉한 피부 조각(v2에도 있음)은 목둘레 옆 평면·진동 평면으로 잘라 곧게 고침. 밝은 옷의 AO 줄무늬는 이웃 평균 두 번으로 줄임.
     - 미리보기는 PR 5의 셰이더(`characterMaterial`) 초안으로 찍었다. 운영자 판정은 T010 기준 화면에서 받는다.
-- [ ] T005 [P] `src/core/look.ts` + `tests/core/look.test.ts` 먼저(R4, FR-010·011): `lookFor(deviceKey) → Look`(피부·머리 모양·머리 색·윗옷 모양·윗옷 색·아래옷 색·장식 세트·눈 색, 8개 정수).
+- [X] T005 [P] `src/core/look.ts` + `tests/core/look.test.ts` 먼저(R4, FR-010·011): `lookFor(deviceKey) → Look`(피부·머리 모양·머리 색·윗옷 모양·윗옷 색·아래옷 색·장식 세트·눈 색, 8개 정수).
   `identity.ts`의 해시를 부위마다 다른 접두어로. 칸별 개수는 `src/core/looks-table.ts`(style.json에서 오는 수, 테스트가 style.json과 같은지 본다). 테스트: 같은 키 → 같은 모습, 각 칸 범위, 10만 개 키로 칸별 분포가 고르다(카이제곱),
   FR-011 확률(20명 전부 같음 ≤ 1%, 5명 머리 모양·머리 색·윗옷 색 같음 ≤ 5%)을 조합 수에서 계산해 확인. 실패 확인.
-- [ ] T006 [P] `src/core/brawl/pose.ts` + `tests/core/brawl/pose.test.ts` 먼저(FR-013~016, R6): `poseOf(input, now, tuning) → { clip, phase: 'windup'|'active'|'recover'|'loop', t, blendMs }`.
+- [X] T006 [P] `src/core/brawl/pose.ts` + `tests/core/brawl/pose.test.ts` 먼저(FR-013~016, R6): `poseOf(input, now, tuning) → { clip, phase: 'windup'|'active'|'recover'|'loop', t, blendMs }`.
   input = 이동 `a`, 공중 여부, 마지막 `swing`(k·move·step·at·hitstopMs·readyAt), 내가 맞은 정보(stun 끝·launch cause·at), `landed.end`, 넉아웃·다시 서기 시각, stance(guard·roll·charge 시작 시각).
   테스트: 잽 1·2·3타 → 0프레임째 active, 타격 정지 동안 active 유지, readyAt까지 recover(진행률 = 경과/길이). 강펀치 모으기 비율 = windup 진행률. FR-015 우선순위 표 전부(넉아웃 > 날아가기 > 움찔 > 낙법 > 구르기 > 공격 > 방어 > 점프 > 이동),
   맞는 동작은 blendMs 0, 나머지 100. `launch.cause` 매핑(FR-016: hit·dash 날아가기, wall 벽 튕김, air·chase 공중 점프, recover 복귀기, bounce 바닥 튕김, block 유지). 다시 서기 400ms. 조정표 값을 바꾸면 길이가 따라 바뀜. 실패 확인.
   `Clip` 이름 목록은 이 파일의 `CLIPS` 상수 하나(타입이 여기서 나온다), generate.py가 만드는 동작 이름과 같아야 한다(T011의 테스트).
+  - 결과(2026-12-02): `lookFor`·`colorsOf`(모습 → 정점 색 칸마다 색, 윗옷 모양의 구역 포함)는 `style.json`을 import해 생성 스크립트와 한 원천. 칸 수는 style.json에서 바로 읽어 `looks-table.ts`는 만들지 않았다.
+    FR-011 확률(조합 403,200): 20명 전부 같음 약 0.05%, 5명 머리·머리 색·윗옷 색 약 3.5%.
+  - `poseOf` 입력은 `a`·`aAt`(이동 상태와 시작 시각), `air`, `landAt`(내 점프 착지), `swing`, `hit`(맞은 순간), `launch`(서버 `Launch`의 t·cause·s, block 원인 제외), `landed`, `ko`, `stance`, `place`.
+    `launch.cause` `wall`은 벽 튕김 클립이 없어(PR #123 리뷰) 바닥 튕김과 같은 `Bounce` 0.1초 뒤 `Fly`로 정하고 spec FR-013·016에 적었다. 넉백이 `pose.flyFrom`(20)보다 약하면 날지 않고 움찔만.
+    동작 길이 상수는 `src/core/brawl` 숫자 금지 규칙대로 조정표 `pose.*`에 두고 `data-model.md`(이 PR에서 먼저 씀)의 "조정표"에 행을 더했다(`tuning.test.ts`가 005 표도 읽는다).
+    옆걸음(`Sidestep`)은 006이 이동 상태로 아직 보내지 않아 고르지 않는다(Edge Case: 006 미구현 동작은 쓰이지 않음).
 
 **Checkpoint**: 부위 GLB와 예산 검사, 모습·동작 선택 순수 함수가 준비됨. 화면은 아직 옛 캐릭터.
 
@@ -77,7 +83,7 @@
 
 - [ ] T007 [US1] 프로토콜 v4(R4·R5): `src/core/protocol.ts` `PROTOCOL_VERSION` 3 → 4, identity의 `avatarId: string`을 `look: z.array(z.int().min(0)).length(8)`로, 서버 → 클라이언트 `stance {peerId, s: 'guard'|'guard_off'|'roll'|'charge', at}` 추가.
   `src/core/room-session.ts`는 `lookFor`로 정한다. `src/core/brawl/brawl-session.ts`는 `guard`(켜기·끄기 바뀔 때만)·`roll`(받아들였을 때)·`hold smash`(모으기 시작)마다 같은 채널 경기장 참가자에게 `stance`를 한 번 보낸다(입력 제한 안).
-  `specs/005-own-characters/contracts/websocket.md`(v4: 바뀐 필드와 메시지만)와 `data-model.md`(Look, Part, Palette, Clip, Budget) 작성.
+  `specs/005-own-characters/contracts/websocket.md`(v4: 바뀐 필드와 메시지만) 작성(`data-model.md`는 T006에서 씀).
   테스트 먼저: `tests/core/room-session.test.ts`(welcome·peer_joined에 look, 같은 키 같은 look), `tests/core/brawl/brawl-session.test.ts`(stance 세 경우, 경기장 밖·다른 채널은 안 받음, 같은 guard 반복은 한 번). 실패 확인. 옛 v3 클라이언트는 `unsupported_version`.
   PR 본문에 "look·stance는 개인정보 아님(기기 키에서 계산한 모습 번호·경기장 입력 상태)"을 적는다(헌법 II).
 - [ ] T008 [US1] `src/client/room/room3d/Character.tsx`(RemoteAvatar의 `Avatar`를 대체): `characters.glb`의 `body` + `hair-N` 메시를 `mergeGeometries`로 한 메시(같은 skeleton, 인스턴스마다 `SkeletonUtils.clone`), `MeshStandardMaterial` 하나에 `onBeforeCompile`로
@@ -101,8 +107,8 @@
 **Independent Test**: 테스트 훅으로 기술마다 동작 이름·단계를 읽고, 기술 7종 활성 자세 기준 화면을 운영자가 판정(SC-006).
 
 - [ ] T011 [US2] `generate.py` 동작 추가(style-guide "동작 느낌": 몸통 비틀기 + 반대 손 가드, 첫 프레임이 활성). 이름은 pose.ts `CLIPS`와 같게:
-  이동 JumpUp·Air·Land·AirJump·Recover / 004 공격 Jab1·Jab2·Jab3(3타가 가장 큼)·SmashCharge·Smash·Throw / 방어 Guard·Roll / 맞기 HurtLight·HurtHeavy·Fly·Tech·KO·GetUp / 건설 Place /
-  006 Crouch·CrouchGuard·Sidestep·LowKick·AirJab·Push·Rise·LowSweep·Launcher·Sweep·AirSmash·AirLauncher·Spike·Dash·Quake·GuardCancel·Burst·Bounce·AirHurt.
+  `pose.ts` `CLIPS` 43개 중 v2에 없는 것: 이동 Crouch·JumpUp·Air·Land·AirJump·Recover / 004 공격 Jab1·Jab2·Jab3(3타가 가장 큼, v2 Jab은 Jab1로)·SmashCharge·Smash·Throw / 방어 Guard·CrouchGuard·Roll·Sidestep /
+  맞기 HurtLight·HurtHeavy(v2 Hurt)·AirHurt·Fly·Bounce·Tech·KO·GetUp / 건설 Place / 006 LowKick·AirJab·Push·Rise·LowSweep·Launcher·Sweep·AirSmash·AirLauncher·Spike·Dash·Quake·GuardPush·Burst. v2의 Jump는 JumpUp·Air·Land로 나눈다.
   공격 클립은 active 키 → recover 키 두 구간만(길이는 런타임에 늘림), 키를 넣은 채널만 내보내 `characters.glb` 전체 ≤ 0.55MB(FR-020). `tests/scripts/character-clips.test.ts`: `characters.glb`의 동작 이름 집합 = `CLIPS`. 실패 확인.
   기술마다 활성 자세를 한 장씩 찍어 보고 품질을 맞춘다(관절 꺾임·손 관통 없음).
 - [ ] T012 [US2] `src/client/brawl/store.ts`: `stance` 메시지를 받아 참가자별 자세 시각을 둔다. 마지막 `swing`·맞음·`landed.end`·넉아웃·다시 서기를 참가자별로 pose 입력으로 모은다. `tests/client/brawl-store.test.ts`에 더함 먼저. 실패 확인.
