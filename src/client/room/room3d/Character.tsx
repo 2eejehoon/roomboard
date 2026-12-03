@@ -2,7 +2,7 @@
 // skinned mesh under one material, so a character is one draw; the look's colours are a uniform array the shader picks from by
 // the slot number in the vertex colour's red channel (G: baked occlusion, B: blush or hair sheen).
 import { useAnimations, useGLTF } from '@react-three/drei';
-import { useEffect, useMemo } from 'react';
+import { Component, useEffect, useMemo, type ReactNode } from 'react';
 import { Color, LinearSRGBColorSpace, MeshStandardMaterial, SkinnedMesh, type BufferGeometry, type Object3D } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
@@ -43,7 +43,7 @@ function material(look: Look): MeshStandardMaterial {
 // One merged geometry per hair style, shared by every instance.
 const geometries = new Map<string, BufferGeometry>();
 
-export function Character({ look, a }: { look: Look; a: Pose['a'] }) {
+function Body({ look, a }: { look: Look; a: Pose['a'] }) {
   const gltf = useGLTF(CHARACTER_URL);
   const hair = `hair-${look[1]}`;
   // Skinned meshes need their own skeleton per instance.
@@ -70,3 +70,17 @@ export function Character({ look, a }: { look: Look; a: Pose['a'] }) {
   }, [actions, a]);
   return <primitive object={scene} scale={SCALE} />;
 }
+
+// spec Edge Case: without the character file the room stays 3D and the name tags still show (the scene's boundary would drop to 2D).
+class NoBody extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError = () => ({ failed: true });
+  render = () => (this.state.failed ? null : this.props.children);
+}
+
+export const Character = (props: { look: Look; a: Pose['a'] }) => (
+  <NoBody>
+    <Body {...props} />
+  </NoBody>
+);
+useGLTF.preload(CHARACTER_URL); // FR-025: with the room's first models, before anyone else's look is known

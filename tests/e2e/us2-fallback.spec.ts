@@ -87,3 +87,17 @@ test('Q1: a move shows in the other 2D list within a second', async ({ browser }
   await move(a, [0, 0, 1]);
   await expect(person(b, me.nickname)).toHaveText(new RegExp(`${ko['room2d.anim.walk']}.*${ko['zone.tables']}`), { timeout: 1000 });
 });
+
+// 005 spec Edge Case: without the character file the 3D room stays, with name tags only (no fall back to 2D).
+test('005: when characters.glb cannot be loaded the room stays 3D and shows the other person by name', async ({ browser }) => {
+  const other = await withoutWebGL(await newPage(browser));
+  const them = await enter(other);
+  const page = await newPage(browser);
+  await page.route('**/characters.glb', (r) => r.abort());
+  await enter(page);
+  await expect(page.getByText(them.nickname, { exact: true })).toBeVisible({ timeout: 30_000 });
+  await page.waitForTimeout(2000);
+  await expect(page.locator('canvas')).toBeVisible();
+  await expect(page.getByText(ko['room2d.fallback'])).toHaveCount(0);
+  await expect(page.getByRole('button', { name: ko['room.view2d'] })).toBeVisible();
+});

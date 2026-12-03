@@ -89,7 +89,7 @@
 - [X] T008 [US1] `src/client/room/room3d/Character.tsx`(RemoteAvatar의 `Avatar`를 대체): `characters.glb`의 `body` + `hair-N` 메시를 `mergeGeometries`로 한 메시(같은 skeleton, 인스턴스마다 `SkeletonUtils.clone`), `MeshStandardMaterial` 하나에 `onBeforeCompile`로
   정점 색 R → 칸·구역 번호 → (윗옷 모양의 구역 매핑) → `uniform vec3 palette[N]`, G → 따뜻한 AO(style-guide: k = 0.5 + 0.5·ao^0.8, 초록 k^1.2·파랑 k^1.3), B → 무늬 세기, 눈은 AO 없음. 거칠기 0.6·금속 0.
   같은 모습 조합의 merged 지오메트리는 캐시해서 나눠 쓴다. 동작은 `characters.glb`에서 이동 4개(Idle·Walk·Run·Jump)와 경기장 Stance만 먼저 연결(나머지는 US2). 그림자 받기·드리우기(`shadowed`).
-  파일을 못 받으면 3D 방은 이름표만 보이고 계속 쓸 수 있다(Edge Case). 파일이 하나라 FR-025의 "내 것 먼저"는 방 모델보다 먼저 받는 것으로 지킨다(`useGLTF.preload`).
+  파일을 못 받으면 3D 방은 이름표만 보이고 계속 쓸 수 있다(Edge Case, `Character` 안의 작은 오류 경계, E2E `us2-fallback` "005"). 파일이 하나라 FR-025의 "내 것 먼저"는 방 모델보다 먼저 받는 것으로 지킨다(`useGLTF.preload`).
 - [X] T009 [US1] FR-042 삭제: `public/assets/characters/char-0*.glb` 8개, `CREDITS.md`의 그 행, `scripts/fetch-assets.sh`·`scripts/assets.sha256`의 캐릭터 줄, `identity.ts`의 `AVATAR_IDS`·`AVATAR_SKINS`·`avatarFor`, `paintSkin`, `AVATAR_SCALE`(새 캐릭터는 UNITS로 맞춘 크기), 클라이언트 상태의 `avatarId`(→ `look`). `CREDITS.md`에 새 파일 행(스크립트·명령).
   `tests/e2e/scene-budget.spec.ts`의 `AVATAR_DRAWS`를 1로(주석도 "새 캐릭터 1번"으로).
   E2E·단위 테스트에서 `avatarId`를 쓰는 곳을 `look`으로. `npm run typecheck`·`lint`·`test`·E2E 전부 통과.
@@ -116,7 +116,9 @@
   맞기 HurtLight·HurtHeavy(v2 Hurt)·AirHurt·Fly·Bounce·Tech·KO·GetUp / 건설 Place / 006 LowKick·AirJab·Push·Rise·LowSweep·Launcher·Sweep·AirSmash·AirLauncher·Spike·Dash·Quake·GuardPush·Burst. v2의 Jump는 JumpUp·Air·Land로 나눈다.
   공격 클립은 active 키 → recover 키 두 구간만(길이는 런타임에 늘림), 키를 넣은 채널만 내보내 `characters.glb` 전체 ≤ 0.55MB(FR-020). `tests/scripts/character-clips.test.ts`: `characters.glb`의 동작 이름 집합 = `CLIPS`. 실패 확인.
   기술마다 활성 자세를 한 장씩 찍어 보고 품질을 맞춘다(관절 꺾임·손 관통 없음).
-- [ ] T012 [US2] `src/client/brawl/store.ts`: `stance` 메시지를 받아 참가자별 자세 시각을 둔다. 마지막 `swing`·맞음·`landed.end`·넉아웃·다시 서기를 참가자별로 pose 입력으로 모은다. `tests/client/brawl-store.test.ts`에 더함 먼저. 실패 확인.
+- [ ] T012 [US2] `src/client/brawl/store.ts`: `stance` 메시지를 받아 참가자별 자세 시각을 둔다.
+  서버는 다시 서기·경기장 초기화·다시 들어오기(`newFighter`)와 넉아웃 중 입력 무시로 `guard_off` 없이 방어를 끈다(PR #132 리뷰): store는 `respawned`·`arena_reset`·경기장을 나갈 때 그 사람의 stance를 지우고,
+  `poseOf`는 마지막 넉아웃보다 오래된 stance를 무시한다. `contracts/websocket.md` `stance`에도 적는다. 둘 다 테스트 먼저. 마지막 `swing`·맞음·`landed.end`·넉아웃·다시 서기를 참가자별로 pose 입력으로 모은다. `tests/client/brawl-store.test.ts`에 더함 먼저. 실패 확인.
 - [ ] T013 [US2] `Character.tsx`: 매 프레임 `poseOf` → 클립 바꾸기(blendMs, 맞는 동작은 바로), 공격·기술은 `action.time = 단계 진행률 × 구간 길이`로 직접 놓아 조정표 길이를 따른다(믹서 시간에 맡기지 않음). 공중 반복·날아가기 반복.
   내 아바타와 다른 참가자 모두 같은 경로. 개발 빌드 테스트 훅에 참가자별 `{clip, phase}`를 더한다(헌법 IV, `installTestHooks`).
 - [ ] T014 [US2] `tests/e2e/us2-character-moves.spec.ts`(브라우저 2개, 3D): 잽 1·2·3타, 강펀치 모으기·놓기, 던지기, 방어, 구르기, 맞기(움찔·날아가기)마다 양쪽 화면 훅에서 같은 `{clip, phase}`. 실패 확인 뒤 통과.
