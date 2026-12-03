@@ -4,7 +4,7 @@ import { nicknameFor } from './identity.ts';
 import { lookFor, type Look } from './look.ts';
 import { validateMove } from './movement.ts';
 import { CLOSE, parseClientMessage, PROTOCOL_VERSION, type ClientMessage, type ServerMessage } from './protocol.ts';
-import { BLOCK_RATE, CHAT_RATE, MOVE_RATE, RateBucket } from './rate-bucket.ts';
+import { BLOCK_RATE, CHAT_RATE, MOVE_RATE, RateBucket, STANCE_RATE } from './rate-bucket.ts';
 import { THEMES, type Vec3 } from './themes.ts';
 import { cellOf, inArena, makeArena, sameCell, startPoint } from './brawl/arena.ts';
 import { BrawlSession, type ArenaRecord, type BrawlMessage } from './brawl/brawl-session.ts';
@@ -32,12 +32,13 @@ const BAD_WINDOW_MS = 10_000;
 const round = (n: number) => Math.round(n * 100) / 100;
 
 // Rate bucket and bad-message times live only in memory; they reset when the DO hibernates, which is fine for abuse limits.
-type Conn = { participant: Participant | null; moves: RateBucket; chats: RateBucket; blocks: RateBucket; bad: number[] };
+type Conn = { participant: Participant | null; moves: RateBucket; chats: RateBucket; blocks: RateBucket; stances: RateBucket; bad: number[] };
 const newConn = (participant: Participant | null): Conn => ({
   participant,
   moves: new RateBucket(MOVE_RATE),
   chats: new RateBucket(CHAT_RATE),
   blocks: new RateBucket(BLOCK_RATE),
+  stances: new RateBucket(STANCE_RATE),
   bad: [],
 });
 
@@ -90,7 +91,10 @@ export class RoomSession {
           : msg.t === 'block' && !(taken = conn.blocks.take(now)).ok
             ? { send: [{ to: peerId, msg: { t: 'rate_limited', scope: 'block', retryAfterMs: taken.retryAfterMs } } as const] }
             : this.brawl(me.channel).handle(me, msg satisfies BrawlMessage, this.members(me.channel), now);
-    return { ...out, send: [...events.send, ...out.send] };
+    // A flood of guard toggles would fan out to everyone (PR #132 review): past the bucket the input applies but no stance goes out.
+    const stanced = out.send.some((x) => x.msg.t === 'stance');
+    const send = stanced && !conn.stances.take(now).ok ? out.send.filter((x) => x.msg.t !== 'stance') : out.send;
+    return { ...out, send: [...events.send, ...send] };
   }
 
   // The soonest brawl event in any channel, for the DO's one alarm (004 R2).

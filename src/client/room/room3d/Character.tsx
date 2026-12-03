@@ -57,11 +57,13 @@ function Body({ look, a }: { look: Look; a: Pose['a'] }) {
     const geometry = geometries.get(hair) ?? mergeGeometries([body.geometry, parts[hair].geometry]);
     geometries.set(hair, geometry);
     const mesh = new SkinnedMesh(geometry, material(look));
+    model.userData.material = mesh.material;
     mesh.bind(body.skeleton, body.bindMatrix);
     body.parent!.add(mesh);
     for (const p of Object.values(parts)) p.removeFromParent();
     return shadowed(model);
   }, [gltf.scene, hair, look]);
+  useEffect(() => () => (scene.userData.material as MeshStandardMaterial).dispose(), [scene]); // one per person; the geometry is shared
   const { actions } = useAnimations(gltf.animations, scene);
   useEffect(() => {
     const action = actions[CLIPS[a]];

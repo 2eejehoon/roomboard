@@ -7,6 +7,7 @@ import { TUNING, type Tuning } from '../../../src/core/brawl/tuning.ts';
 import { createChatFilter } from '../../../src/core/chat-filter.ts';
 import type { ServerMessage } from '../../../src/core/protocol.ts';
 import { createRoomData } from '../../../src/core/room-data.ts';
+import { STANCE_RATE } from '../../../src/core/rate-bucket.ts';
 import { RoomSession, type Outbox, type Participant } from '../../../src/core/room-session.ts';
 import { THEMES } from '../../../src/core/themes.ts';
 
@@ -128,6 +129,16 @@ describe('005 stance (FR-016, research R5)', () => {
     expect(await stance({ t: 'hold', k: 'smash' }, 21_000)).toEqual([{ t: 'stance', peerId: 'a', s: 'charge', at: 21_000 }]);
     // the third fighter in the channel sees it too
     expect(msgs(await send(s, 'a', { t: 'guard', on: true }, 22_000), 'c', 'stance')).toHaveLength(1);
+  });
+
+  it('a flood of guard toggles sends at most STANCE_RATE stances a second; the guard itself still changes (PR #132 review)', async () => {
+    const s = await duel();
+    let sent = 0;
+    for (let i = 0; i < 40; i++) sent += msgs(await send(s, 'a', { t: 'guard', on: i % 2 === 0 }, 20_000), 'b', 'stance').length;
+    expect(sent).toBe(STANCE_RATE.capacity);
+    await send(s, 'a', { t: 'guard', on: true }, 20_000);
+    expect(s.participant('a')?.fighter?.guarding).toBe(true);
+    expect(msgs(await send(s, 'a', { t: 'guard', on: false }, 21_100), 'b', 'stance')).toHaveLength(1); // a second later the bucket has refilled
   });
 
   it('a refused roll or charge (no stamina, in hitstun) sends nothing', async () => {

@@ -6,6 +6,8 @@ export type TakeResult = { ok: true } | { ok: false; retryAfterMs: number };
 
 export const CHAT_RATE: RateRule = { capacity: 5, windowMs: 10_000 };
 export const MOVE_RATE: RateRule = { capacity: 10, windowMs: 1000 };
+// 005 R5: the stances a fighter's guard, roll and charge send to the whole channel (the inputs themselves still apply).
+export const STANCE_RATE: RateRule = MOVE_RATE;
 // 004 R9: blocks per participant, from the tuning table (TUNING.blockRate per second).
 export const BLOCK_RATE: RateRule = { capacity: TUNING.blockRate, windowMs: TUNING.msPerSec };
 
