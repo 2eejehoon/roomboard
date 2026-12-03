@@ -1,7 +1,7 @@
 // T046: other participants' avatars (005 Character by look), interpolated between their last two poses, nickname overhead.
 import { Html, Line } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Line2 } from 'three-stdlib';
 import { MathUtils, Vector3, type Group, type Object3D } from 'three';
 import { damageColor } from '../../../core/brawl/feel.ts';
