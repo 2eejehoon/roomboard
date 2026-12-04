@@ -265,3 +265,34 @@ describe('brawl store: match (US4, T049)', () => {
     expect(s.getState().brawl.log.at(-1)).toMatchObject({ kind: 'cancel' });
   });
 });
+
+// 005 T012: what each fighter's body shows comes from these (pose.ts poseOf), the same on every screen (FR-016).
+describe('pose inputs (005 T012)', () => {
+  const acts = (s: RoomStore, id: string) => s.getState().brawl.fighters[id]?.acts;
+  it('a swing gives the attacker its move and the target its hit and launch (launch.t, cause, s)', () => {
+    const s = store();
+    s.apply(swing(20_000), 20_050);
+    expect(acts(s, 'me')?.swing).toEqual({ move: 'jab1', at: 20_000, hitstopMs: 35, readyAt: 20_385 });
+    expect(acts(s, 'b')).toMatchObject({ hit: { at: 20_000, hitstopMs: 35, stunMs: 52, s: 10 }, launch: { at: 20_035, cause: 'hit', s: 10 } });
+  });
+  it('stance, landed and knock-out are kept; a block relaunch keeps the cause it had', () => {
+    const s = store();
+    s.apply(swing(20_000), 20_050);
+    s.apply({ t: 'launch', peerId: 'b', at: 20_100, launch: { ...launch, t: 20_100, cause: 'block' } }, 20_150);
+    expect(acts(s, 'b')?.launch).toEqual({ at: 20_035, cause: 'hit', s: 10 });
+    s.apply({ t: 'stance', peerId: 'b', s: 'guard', at: 20_200 }, 20_250);
+    s.apply({ t: 'landed', peerId: 'b', p: [33, 1, 4.5], end: 'tech', at: 20_300 }, 20_350);
+    s.apply({ t: 'knocked_out', peerId: 'b', respawnAt: 23_400, stocks: null, out: false, at: 20_400 }, 20_450);
+    expect(acts(s, 'b')).toMatchObject({ stance: { s: 'guard', at: 20_200 }, landed: { at: 20_300, end: 'tech' }, ko: { at: 20_400, respawnAt: 23_400 } });
+  });
+  it('a respawn keeps only the knock-out (for standing up) and an arena reset drops every stance (PR #132 review)', () => {
+    const s = store();
+    s.apply({ t: 'stance', peerId: 'b', s: 'guard', at: 20_200 }, 20_250);
+    s.apply({ t: 'knocked_out', peerId: 'b', respawnAt: 23_400, stocks: null, out: false, at: 20_400 }, 20_450);
+    s.apply({ t: 'respawned', peerId: 'b', p: [31.5, 1, 4.5], at: 23_400 }, 23_450);
+    expect(acts(s, 'b')).toEqual({ ko: { at: 20_400, respawnAt: 23_400 } });
+    s.apply({ t: 'stance', peerId: 'b', s: 'guard', at: 24_000 }, 24_050);
+    s.apply({ t: 'arena_reset', at: 25_000 }, 25_050);
+    expect(acts(s, 'b')?.stance).toBeUndefined();
+  });
+});

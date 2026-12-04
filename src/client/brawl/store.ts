@@ -3,6 +3,7 @@
 import { buildGrid, cellKey, makeArena } from '../../core/brawl/arena.ts';
 import { positionAt, simulate, type Flight, type Launch } from '../../core/brawl/flight.ts';
 import { damageColor } from '../../core/brawl/feel.ts';
+import type { PoseInput } from '../../core/brawl/pose.ts';
 import { TUNING } from '../../core/brawl/tuning.ts';
 import type { ServerMessage } from '../../core/protocol.ts';
 import type { Vec3 } from '../../core/themes.ts';
@@ -10,7 +11,9 @@ import { LOOKS } from './looks.ts';
 
 // from/fromAt: where the fighter was drawn when the launch arrived, so a late one is caught up, not jumped to.
 // stopUntil: the hitstop's end in server time (FR-020): the attacker's at + hitstopMs, a target's launch.t.
-export type FighterView = { damage: number; launch: Launch | null; from: Vec3 | null; fromAt: number; knockedOut: boolean; stopUntil: number };
+// acts: what the body shows (005 T012, pose.ts poseOf), from the events every screen gets alike (FR-016).
+export type Acts = Pick<PoseInput, 'swing' | 'hit' | 'launch' | 'landed' | 'ko' | 'stance'>;
+export type FighterView = { damage: number; launch: Launch | null; from: Vec3 | null; fromAt: number; knockedOut: boolean; stopUntil: number; acts: Acts };
 export type BrawlState = {
   // min(received − at): the server clock read late, never early (R2).
   offset: number | null;
@@ -64,7 +67,7 @@ export function flightPosition(s: BrawlState, peerId: string, local: number): Ve
   return k >= 1 || !f.from ? on : (on.map((v, i) => f.from![i] + (v - f.from![i]) * k) as Vec3);
 }
 
-const blank: FighterView = { damage: 0, launch: null, from: null, fromAt: 0, knockedOut: false, stopUntil: 0 };
+const blank: FighterView = { damage: 0, launch: null, from: null, fromAt: 0, knockedOut: false, stopUntil: 0, acts: {} };
 
 // The looks every screen derives alike from server values (FR-024); the E2E hook compares them across screens.
 export function feel(s: BrawlState, peerId: string) {
@@ -89,6 +92,8 @@ export function applyBrawl(s: BrawlState, msg: ServerMessage, received: number, 
   const offset = Math.min(s.offset ?? Infinity, received - msg.at);
   const next = { ...s, offset };
   const set = (peerId: string, patch: Partial<FighterView>) => ({ ...next.fighters, [peerId]: { ...(next.fighters[peerId] ?? blank), ...patch } });
+  const act = (fighters: BrawlState['fighters'], peerId: string, patch: Acts) => ({ ...fighters, [peerId]: { ...(fighters[peerId] ?? blank), acts: { ...(fighters[peerId] ?? blank).acts, ...patch } } });
+  const flight = (l: Launch): Acts => (l.cause === 'block' ? {} : { launch: { at: l.t, cause: l.cause, s: l.s } });
   const atZero = (ids: string[]) => ({ ...next.fighters, ...Object.fromEntries(ids.flatMap((id) => (next.fighters[id] ? [[id, { ...next.fighters[id], damage: 0 }]] : []))) });
   const launched = (peerId: string, launch: Launch) => {
     const late = serverNow(next, received) > launch.t;
@@ -106,15 +111,18 @@ export function applyBrawl(s: BrawlState, msg: ServerMessage, received: number, 
       };
     case 'swing': {
       let fighters = msg.hits.length ? set(msg.peerId, { stopUntil: msg.at + msg.hitstopMs }) : next.fighters;
-      for (const h of msg.hits)
+      fighters = act(fighters, msg.peerId, { swing: { move: msg.move, at: msg.at, hitstopMs: msg.hitstopMs, readyAt: msg.readyAt } });
+      for (const h of msg.hits) {
         fighters = { ...fighters, [h.peerId]: { ...(fighters[h.peerId] ?? blank), damage: h.damage, stopUntil: h.launch.t, ...launched(h.peerId, h.launch) } };
+        fighters = act(fighters, h.peerId, { hit: { at: msg.at, hitstopMs: h.hitstopMs, stunMs: h.stunMs, s: h.launch.s }, ...flight(h.launch) });
+      }
       const log = logged(next, ...msg.hits.map((h) => ({ kind: 'hit' as const, peerId: h.peerId, by: msg.peerId, damage: h.damage })));
       const shakeAt = msg.hits.some((h) => h.launch.s >= LOOKS.shake.strengthFrom) ? received : s.shakeAt;
       const stunUntil = Math.max(s.stunUntil, ...msg.hits.filter((h) => h.peerId === me).map((h) => msg.at + h.stunMs));
       return { ...next, fighters, log, shakeAt, stunUntil, readyAt: msg.peerId === me ? msg.readyAt : s.readyAt };
     }
     case 'launch':
-      return { ...next, fighters: set(msg.peerId, { ...launched(msg.peerId, msg.launch), ...(msg.wall && { damage: msg.wall.damage }) }) };
+      return { ...next, fighters: act(set(msg.peerId, { ...launched(msg.peerId, msg.launch), ...(msg.wall && { damage: msg.wall.damage }) }), msg.peerId, flight(msg.launch)) };
     case 'block': {
       // The diff against the default arena (welcome.arena.blocks): a placed block that is gone leaves no entry.
       const rest = s.blocks.filter(([cell]) => cellKey(cell) !== cellKey(msg.cell));
@@ -122,13 +130,16 @@ export function applyBrawl(s: BrawlState, msg: ServerMessage, received: number, 
       return { ...next, blocks: gone ? rest : [...rest, [msg.cell, msg.kind, msg.hp]] };
     }
     case 'arena_reset':
-      return { ...next, blocks: [] };
+      // every fighter stands anew without a guard_off (PR #132 review)
+      return { ...next, blocks: [], fighters: Object.fromEntries(Object.entries(next.fighters).map(([id, f]) => [id, { ...f, acts: { ...f.acts, stance: undefined } }])) };
+    case 'stance':
+      return { ...next, fighters: act(next.fighters, msg.peerId, { stance: { s: msg.s, at: msg.at } }) };
     case 'landed':
-      return { ...next, fighters: set(msg.peerId, { launch: null, from: null }) };
+      return { ...next, fighters: act(set(msg.peerId, { launch: null, from: null }), msg.peerId, { landed: { at: msg.at, end: msg.end } }) };
     case 'knocked_out': {
       const match = next.match && msg.stocks !== null ? { ...next.match, players: next.match.players.map((p) => (p.peerId === msg.peerId ? { ...p, stocks: msg.stocks! } : p)) } : next.match;
       // Out of the match (FR-026): no respawn follows, the server already moved them to the room spawn (RoomStore places them).
-      const fighters = msg.out ? without(msg.peerId) : set(msg.peerId, { launch: null, from: null, knockedOut: true });
+      const fighters = msg.out ? without(msg.peerId) : act(set(msg.peerId, { launch: null, from: null, knockedOut: true }), msg.peerId, { ko: { at: msg.at, respawnAt: msg.respawnAt } });
       return { ...next, fighters, match, log: logged(next, { kind: 'ko', peerId: msg.peerId }) };
     }
     case 'match':
@@ -138,7 +149,8 @@ export function applyBrawl(s: BrawlState, msg: ServerMessage, received: number, 
       if (next.match) return { ...next, match: { endsAt: msg.endsAt, players: msg.players } };
       return { ...next, match: { endsAt: msg.endsAt, players: msg.players }, result: null, fighters: atZero(msg.players.map((p) => p.peerId)), log: logged(next, { kind: 'start' }) };
     case 'respawned':
-      return { ...next, fighters: set(msg.peerId, blank), stunUntil: msg.peerId === me ? 0 : s.stunUntil, log: logged(next, { kind: 'respawn', peerId: msg.peerId }) };
+      // a fresh fighter; the knock-out stays for the stand-up clip (pose.ts)
+      return { ...next, fighters: set(msg.peerId, { ...blank, acts: { ko: next.fighters[msg.peerId]?.acts.ko } }), stunUntil: msg.peerId === me ? 0 : s.stunUntil, log: logged(next, { kind: 'respawn', peerId: msg.peerId }) };
     default:
       return next;
   }
