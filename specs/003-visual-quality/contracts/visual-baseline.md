@@ -1,7 +1,7 @@
 # Contract: 기준 화면 (FR-013)
 
 `tests/e2e/visual.spec.ts`가 찍는 화면이다. 파일 이름은 `<화면>-<크기>.png`, 크기는 `desktop`(1280×720),
-`phone`(412×839, Pixel 7). CI는 `test-results/visual/`을 결과물 `visual`로 올린다.
+`phone`(412×839, Pixel 7). CI는 Playwright 프로젝트마다 `test-results/visual/`을 결과물 `visual-desktop`, `visual-mobile`로 올린다(007 R7, E2E를 프로젝트별로 나눔).
 
 | 화면 | 상태 | 자동 검사 |
 |------|------|-----------|
