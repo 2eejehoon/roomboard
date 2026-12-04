@@ -7,7 +7,7 @@ import { Ecctrl, type EcctrlHandle } from 'ecctrl';
 import { useButtonStore, useJoystickStore } from 'ecctrl/input';
 import { TimeControl } from 'ecctrl/time';
 import { memo, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
-import { Euler, Object3D, type DirectionalLight, type Mesh } from 'three';
+import { Euler, Object3D, Vector3, type DirectionalLight, type HemisphereLight, type Mesh } from 'three';
 import type { BrawlMessage } from '../../../core/brawl/brawl-session.ts';
 import { facingDir } from '../../../core/brawl/knockback.ts';
 import { inArena } from '../../../core/brawl/arena.ts';
@@ -27,7 +27,7 @@ import { frameStats, perfShown, perfText } from './perf.ts';
 import { crouchSend, feetY, nextSend, onStorePose } from '../send-rule.ts';
 import { Avatar, DamageLabel, RemoteAvatar, shadowed, Trail } from './RemoteAvatar.tsx';
 import { TouchControls, type Touch } from './TouchControls.tsx';
-import { swingsShown } from '../../test-hooks.ts';
+import { lightsTest, swingsShown } from '../../test-hooks.ts';
 
 type Move = (p: Vec3, r: number, a: Pose['a'], d?: [number, number], force?: boolean) => void;
 type Brawl = (msg: BrawlMessage) => void;
@@ -189,25 +189,41 @@ function Progress() {
   ) : null;
 }
 
-// 003 research R1·R2: the theme's sun (the only shadow caster) and sky/ground light. No reflection environment: the matte
-// low-poly models barely show one, and drei's light-panel Environment cost mobile T045 its idle. 007 R4: the shadow covers where I am.
+// 003 research R1·R2, 007 FR-012: the theme's key light (the sun, the only shadow caster), fill (sky and ground light) and rim. No
+// reflection environment: the matte low-poly models barely show one, and drei's light-panel Environment cost mobile T045 its
+// idle. 007 R4: the shadow covers where I am.
 function Lights({ look, area }: { look: Look; area: Bounds }) {
-  const { target, position, half, far } = fitShadow(area, look.sun.direction);
+  const { target, position, half, far } = fitShadow(area, look.key.direction);
   // The shadow camera aims at target.matrixWorld, which only updates for an object in the scene.
   const [aim] = useState(() => new Object3D());
   // R3F sets the shadow camera's sides but does not rebuild its projection from them.
   const sun = useRef<DirectionalLight>(null);
   useLayoutEffect(() => sun.current?.shadow.camera.updateProjectionMatrix(), [half, far]);
   const mapSize = matchMedia('(pointer: coarse)').matches ? SHADOW.mapSize.touch : SHADOW.mapSize.pointer;
+  // The rim lights a character's outline from behind it, opposite the camera, and above (research R5): only its direction counts.
+  const rim = useRef<DirectionalLight>(null);
+  const [forward] = useState(() => new Vector3());
+  const hemi = useRef<HemisphereLight>(null);
+  useFrame(({ camera }) => {
+    camera.getWorldDirection(forward);
+    rim.current?.position.set(aim.position.x + forward.x, aim.position.y + 1, aim.position.z + forward.z);
+    if (import.meta.env.DEV && sun.current && hemi.current && rim.current) {
+      const w = lightsTest.white ? '#ffffff' : null;
+      sun.current.color.set(w ?? look.key.color);
+      hemi.current.color.set(w ?? look.fill.sky);
+      hemi.current.groundColor.set(w ?? look.fill.ground);
+      rim.current.color.set(w ?? look.rim.color);
+    }
+  });
   return (
     <>
-      <hemisphereLight args={[look.ambient.sky, look.ambient.ground, look.ambient.intensity]} />
+      <hemisphereLight ref={hemi} args={[look.fill.sky, look.fill.ground, look.fill.intensity]} />
       <primitive object={aim} position={target} />
       <directionalLight
         ref={sun}
         position={position}
-        color={look.sun.color}
-        intensity={look.sun.intensity}
+        color={look.key.color}
+        intensity={look.key.intensity}
         castShadow
         shadow-mapSize={[mapSize, mapSize]}
         shadow-bias={SHADOW.bias}
@@ -219,6 +235,7 @@ function Lights({ look, area }: { look: Look; area: Bounds }) {
         shadow-camera-far={far}
         target={aim}
       />
+      <directionalLight ref={rim} color={look.rim.color} intensity={look.rim.intensity} target={aim} />
     </>
   );
 }

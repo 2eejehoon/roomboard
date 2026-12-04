@@ -25,7 +25,7 @@
 | `key` `{ color, intensity, direction }` | 해. 그림자를 드리우는 유일한 조명. 색은 흰빛 가까이(FR-012a) |
 | `fill` `{ sky, ground, intensity }` | 반구광 |
 | `rim` `{ color, intensity }` | 그림자 없는 방향광, 카메라 반대쪽(R5) |
-| `point?` `{ color, intensity, position, distance }` | 그림자 없는 점광 0~1개 |
+| (점광) | FR-012는 0~1개를 허락하지만 쓰는 테마가 없어 타입에 두지 않는다. 쓰게 되면 `point`를 더한다(판례 2026-12-04-sc006-check) |
 | `arena` `{ sky, horizon }` | 경기장 하늘(머리 위)·지평선 색(카페 해 질 녘, 도서관 밤, 정원 낮, FR-011). 내가 경기장에 있을 때만 쓴다 |
 
 옛 `sun`·`ambient`는 `key`·`fill`로 이름을 바꾸고 모든 사용처를 같은 PR에서 고친다.

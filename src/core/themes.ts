@@ -11,8 +11,18 @@ export type ZoneKey = 'zone.entrance' | 'zone.counter' | 'zone.tables' | 'zone.s
 export type Zone = { nameKey: ZoneKey; area?: [number, number, number, number] };
 // 003 data-model "Theme" look: indoor themes get walls on the bounds, outdoor ones a sky and fog. Colours are #rrggbb.
 type Light = { color: string; intensity: number };
+// 007 FR-012·012a (data-model "look"): the mood colours are floor, wall, sky and the arena's sky; the real-time light on a character
+// stays near white (SC-006, checked in tests/core/themes.test.ts). key: the sun, the only shadow; fill: sky and ground light;
+// rim: no shadow, from behind the character opposite the camera. No theme has a point light (FR-012 allows one).
 // arena: the arena's sky, overhead and at the horizon (007 FR-011: cafe dusk, library night, garden day).
-export type Look = { floor: string; sky: string; arena: { sky: string; horizon: string }; sun: Light & { direction: Vec3 }; ambient: { sky: string; ground: string; intensity: number } } & (
+export type Look = {
+  floor: string;
+  sky: string;
+  arena: { sky: string; horizon: string };
+  key: Light & { direction: Vec3 };
+  fill: { sky: string; ground: string; intensity: number };
+  rim: Light;
+} & (
   | { kind: 'indoor'; wall: string }
   | { kind: 'outdoor'; fog: { near: number; far: number } }
 );
@@ -49,12 +59,13 @@ export const THEMES: Readonly<Record<ThemeId, Theme>> = {
     zones: [{ nameKey: 'zone.entrance', area: [-6, 2, 6, 6] }, { nameKey: 'zone.counter', area: [-6, -6, 6, -3] }, { nameKey: 'zone.tables' }],
     look: {
       kind: 'indoor',
-      floor: '#a7825e',
+      floor: '#7d5c40',
       wall: '#efe0c8',
       sky: '#3b2f28',
       arena: { sky: '#4a5a8c', horizon: '#f3a76f' },
-      sun: { color: '#ffd9a8', intensity: 2.2, direction: [-0.5, -1, -0.4] },
-      ambient: { sky: '#fff1dc', ground: '#6b4a32', intensity: 2.2 },
+      key: { color: '#fff4e8', intensity: 2.2, direction: [-0.5, -1, -0.4] },
+      fill: { sky: '#fffaf3', ground: '#efe6dc', intensity: 1.6 },
+      rim: { color: '#ffffff', intensity: 1.2 },
     },
   },
   library: {
@@ -83,8 +94,9 @@ export const THEMES: Readonly<Record<ThemeId, Theme>> = {
       wall: '#d8d2c2',
       sky: '#24262b',
       arena: { sky: '#0b1230', horizon: '#33406b' },
-      sun: { color: '#fff3dd', intensity: 1.8, direction: [0.4, -1, -0.3] },
-      ambient: { sky: '#e6ecf5', ground: '#4a3d33', intensity: 2 },
+      key: { color: '#fff7ee', intensity: 1.8, direction: [0.4, -1, -0.3] },
+      fill: { sky: '#f3f6fb', ground: '#ebe6e0', intensity: 1.5 },
+      rim: { color: '#ffffff', intensity: 1.2 },
     },
   },
   garden: {
@@ -104,11 +116,12 @@ export const THEMES: Readonly<Record<ThemeId, Theme>> = {
     zones: [{ nameKey: 'zone.entrance', area: [-10, 6, 10, 10] }, { nameKey: 'zone.well', area: [-3, -3, 3, 3] }, { nameKey: 'zone.trees' }],
     look: {
       kind: 'outdoor',
-      floor: '#7fae5a',
+      floor: '#9ccc72',
       sky: '#bfe3f5',
       arena: { sky: '#4f9fe0', horizon: '#d6eefa' },
-      sun: { color: '#fffaf0', intensity: 2.6, direction: [-0.6, -1, -0.5] },
-      ambient: { sky: '#cfeaff', ground: '#5c7a3a', intensity: 2.2 },
+      key: { color: '#fffbf4', intensity: 2.6, direction: [-0.6, -1, -0.5] },
+      fill: { sky: '#f2f8ff', ground: '#e9eee2', intensity: 1.6 },
+      rim: { color: '#ffffff', intensity: 1.2 },
       fog: { near: 18, far: 45 },
     },
   },
