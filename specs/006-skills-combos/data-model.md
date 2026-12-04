@@ -129,8 +129,9 @@ Launch { t, p, v, s, cause: 'hit' | 'wall' | 'air' | 'recover' | 'block' | 'boun
 
 ```text
 LOOKS.height { high: { color, glyph }, mid: { color, glyph }, low: { color, glyph }, durationMs }  // 판정 표시. 색은 damageText 색(흰·노랑·빨강)과 겹치지 않음
-LOOKS.comboHit { lingerMs }                                                                   // 창이 닫힌 뒤 "N HIT"가 남는 시간
+LOOKS.comboHit { lingerMs, color }                                                            // 창이 닫힌 뒤 "N HIT"가 남는 시간, 글자색
 LOOKS.gauge { fill, empty, bars: 3 }                                                          // 머리 위·화면 가장자리 게이지
 ```
 
 - 초기값: 상단 하늘색 `#4fc3f7`·▲, 중단 보라 `#b388ff`·◆, 하단 초록 `#69f0ae`·▼, 0.5초. 모양이 달라 색을 못 봐도 구분한다. 2D 글 기록은 판정 이름(i18n)을 적는다.
+- `comboHit` 초기값: `lingerMs` 800, 글자색 주황 `#ff9f43`(머리 위 % 위, % 칩과 같은 어두운 바탕). 2D는 맞은 줄에 "N HIT"를 붙인다.

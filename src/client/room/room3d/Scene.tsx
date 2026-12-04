@@ -1,13 +1,13 @@
 // T045: the 3D room (screens.md S3 3D 화면). RoomPage loads this only through React.lazy, so three, R3F and Rapier stay out
 // of the entry chunk. The scene reads the store and sends my pose; the server and the store own every room rule.
 import { CameraControls, KeyboardControls, useGLTF, useKeyboardControls, useProgress } from '@react-three/drei';
-import { Canvas, useFrame } from '@react-three/fiber';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { CuboidCollider, Physics, RigidBody } from '@react-three/rapier';
 import { Ecctrl, type EcctrlHandle } from 'ecctrl';
 import { useButtonStore, useJoystickStore } from 'ecctrl/input';
 import { TimeControl } from 'ecctrl/time';
-import { memo, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
-import { Euler, Object3D, type DirectionalLight, type Mesh } from 'three';
+import { memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
+import { Euler, Object3D, Vector3, type Camera, type DirectionalLight, type Mesh } from 'three';
 import type { BrawlMessage } from '../../../core/brawl/brawl-session.ts';
 import { facingDir } from '../../../core/brawl/knockback.ts';
 import { inArena } from '../../../core/brawl/arena.ts';
@@ -15,16 +15,16 @@ import type { Pose } from '../../../core/room-session.ts';
 import { THEMES, type Bounds, type Look, type RoomObject, type Vec3 } from '../../../core/themes.ts';
 import { t } from '../../i18n/t.ts';
 import type { RoomStore } from '../../state/room-store.ts';
-import { BLOCK_KINDS, createBrawlInput, cycle, flashTimer, HEIGHTS, SKILL_KEYS, skillDir, type BrawlInput } from '../../brawl/input.ts';
+import { BLOCK_KINDS, createBrawlInput, cycle, flashTimer, HEIGHTS, moveInput, SKILL_KEYS, skillDir, type BrawlInput } from '../../brawl/input.ts';
 import { LOOKS } from '../../brawl/looks.ts';
-import { flightPosition, serverNow, shakeOffset, stopped } from '../../brawl/store.ts';
+import { comboShown, flightPosition, serverNow, shakeOffset, stopped } from '../../brawl/store.ts';
 import { readShake } from '../../device.ts';
 import { TUNING } from '../../../core/brawl/tuning.ts';
 import { Arena, ARENA, Entrance } from './Arena.tsx';
 import { drawn, fitShadow, SHADOW, shadowArea } from './lights.ts';
 import { frameStats, perfShown, perfText } from './perf.ts';
 import { crouchSend, feetY, nextSend, onStorePose } from '../send-rule.ts';
-import { Avatar, DamageLabel, RemoteAvatar, shadowed, Trail } from './RemoteAvatar.tsx';
+import { Avatar, ComboLabel, DamageLabel, RemoteAvatar, shadowed, Trail } from './RemoteAvatar.tsx';
 import { TouchControls, type Touch } from './TouchControls.tsx';
 import { swingsShown } from '../../test-hooks.ts';
 
@@ -132,6 +132,7 @@ export default memo(function Scene({ store, move, brawl }: { store: RoomStore; m
               damage={inArena(ARENA, p.p) ? (fighters[p.peerId]?.damage ?? 0) : null}
               fly={() => flightPosition(store.getState().brawl, p.peerId, Date.now())}
               stopped={() => stopped(store.getState().brawl, p.peerId, Date.now())}
+              combo={() => comboShown(store.getState().brawl, p.peerId, Date.now())}
             />
           ))}
           {Object.entries(fighters).map(([peerId, f]) =>
@@ -264,6 +265,15 @@ function Furniture({ object: o }: { object: RoomObject }) {
   );
 }
 
+// The camera's forward on the ground, as ecctrl moves by it.
+const look = new Vector3();
+function cameraForward(c: Camera): [number, number] {
+  c.getWorldDirection(look);
+  const n = Math.hypot(look.x, look.z) || 1;
+  return [look.x / n, look.z / n];
+}
+const NO_KEYS = { forward: false, backward: false, leftward: false, rightward: false };
+
 // The held direction for move.d: where my body is heading, on the ground plane.
 function facing(v: { x: number; z: number }): [number, number] | null {
   const n = Math.hypot(v.x, v.z);
@@ -281,23 +291,32 @@ function Me({ store, move, brawl, avatarId, build, setBuild, touchRef }: MeProps
   const [swing] = useState(() => flashTimer(LOOKS.swing.durationMs));
   const pressed = useRef<Partial<Record<Skill | Build | 'jump' | 'recover', boolean>>>({});
   const input = useRef<BrawlInput | null>(null);
+  const view = useThree((s) => s.camera);
+  // Forward / back from the held keys or joystick along the camera against my facing (006 R3), not my body's speed: that is 0
+  // in the frame W and J go down together and during my hitstop, so the branch (forward + jab) missed (PR #122 review).
+  const dirOf = useCallback(
+    (keys: typeof NO_KEYS, up: boolean, down: boolean) => {
+      const h = ecctrl.current;
+      const move = moveInput(keys, useJoystickStore.getState().joysticks.default, cameraForward(view));
+      return h ? skillDir({ up, down, move, facing: facingDir(euler.setFromQuaternion(h.currQuat).y) }) : 'none';
+    },
+    [view],
+  );
   useEffect(() => {
     const i = createBrawlInput({
       send: brawl,
       serverNow: () => serverNow(store.getState().brawl, Date.now()),
       readyAt: () => store.getState().brawl.readyAt,
+      chain: () => store.getState().brawl.chain,
       show: () => swing.show(performance.now()),
     });
     input.current = i;
     touchRef.current.input = i;
     touchRef.current.flash = () => swing.show(performance.now());
-    // Forward / back as the PC keys get it: the move against my facing (006 R3).
-    touchRef.current.side = () => {
-      const h = ecctrl.current;
-      return h ? skillDir({ up: false, down: false, move: facing(h.currLinVel), facing: facingDir(euler.setFromQuaternion(h.currQuat).y) }) : 'none';
-    };
+    // Forward / back as the PC keys get it (dirOf), from the joystick.
+    touchRef.current.side = () => dirOf(NO_KEYS, false, false);
     return () => i.dispose();
-  }, [store, brawl, swing, touchRef]);
+  }, [store, brawl, swing, touchRef, dirOf]);
   const damage = useSyncExternalStore(store.subscribe, () => {
     const { you, brawl: b } = store.getState();
     return you && inArena(ARENA, you.p) ? (b.fighters[you.peerId]?.damage ?? 0) : null;
@@ -331,8 +350,10 @@ function Me({ store, move, brawl, avatarId, build, setBuild, touchRef }: MeProps
     if (!h || !camera.current) return;
     // T074: while the chat input has focus the movement keys are letters (screens.md S3 3D).
     const tapped = (set: Set<string>) => Object.fromEntries([...set.values()].map((k) => [k, true]));
-    const keys = document.activeElement instanceof HTMLInputElement ? STILL : { ...getKeys(), ...tapped(taps.current.keys) };
+    const typing = document.activeElement instanceof HTMLInputElement;
+    const keys = typing ? STILL : { ...getKeys(), ...tapped(taps.current.keys) };
     const buttons: Record<string, boolean> = { ...useButtonStore.getState().buttons, ...tapped(taps.current.buttons) };
+    const fresh = new Set(typing ? taps.current.buttons : [...taps.current.keys, ...taps.current.buttons]);
     taps.current.keys.clear();
     taps.current.buttons.clear();
     const stick = useJoystickStore.getState().joysticks.default;
@@ -377,17 +398,20 @@ function Me({ store, move, brawl, avatarId, build, setBuild, touchRef }: MeProps
       h.body.setLinvel({ x: 0, y: h.currLinVel.y, z: 0 }, true);
     }
     if (you && inArena(ARENA, you.p)) {
-      const yaw = euler.setFromQuaternion(h.currQuat).y;
       for (const k of SKILLS) {
         const down = !!keys[k] || (TOUCHED.has(k) && !!buttons[k]);
-        if (down === !!pressed.current[k]) continue;
+        // Pressed since the last frame while still held then: let go and pressed again between two frames (a slow frame).
+        const again = down && !!pressed.current[k] && fresh.has(k);
+        if (down === !!pressed.current[k] && !again) continue;
         pressed.current[k] = down;
         const i = input.current;
         if (!i) break;
+        if (again && k === 'guard') i.guard(false);
+        if (again && k === 'smash') i.release(k);
         if (k === 'guard') i.guard(down);
         else if (k === 'roll') {
           if (down) i.roll(facing(h.currLinVel) ?? [0, 0]);
-        } else if (down) i.press(k, skillDir({ up: !!keys.up, down: !!keys.down, move: facing(h.currLinVel), facing: facingDir(yaw) }));
+        } else if (down) i.press(k, dirOf(keys, !!keys.up, !!keys.down));
         else if (k === 'smash') i.release(k);
       }
       for (const k of BUILDS) {
@@ -438,6 +462,7 @@ function Me({ store, move, brawl, avatarId, build, setBuild, touchRef }: MeProps
             <meshBasicMaterial color={LOOKS.swing.color} />
           </mesh>
           {damage !== null && <DamageLabel damage={damage} />}
+          {damage !== null && <ComboLabel shown={() => comboShown(store.getState().brawl, store.getState().you?.peerId ?? '', Date.now())} />}
         </group>
       </Ecctrl>
     </>

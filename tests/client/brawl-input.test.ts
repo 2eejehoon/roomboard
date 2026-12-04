@@ -1,18 +1,19 @@
 // T023: skill input (R2, FR-012, FR-032): a jab pressed during the cooldown is held and sent once readyAt has passed.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createBrawlInput, cycle, flashTimer, pushOf, SKILL_DIRS, SKILL_KEYS, skillDir, touchPush, withSide } from '../../src/client/brawl/input.ts';
+import { createBrawlInput, cycle, flashTimer, moveInput, pushOf, SKILL_DIRS, SKILL_KEYS, skillDir, touchPush, withSide } from '../../src/client/brawl/input.ts';
 import type { Dir } from '../../src/core/brawl/moves.ts';
 
 let server = 0;
 let readyAt = 0;
+let chain: { step: number; at: number } | null = null;
 let sent: object[] = [];
 let shown: string[] = [];
 const input = () =>
-  createBrawlInput({ send: (m) => sent.push(m), serverNow: () => server, readyAt: () => readyAt, show: (k) => shown.push(k) });
+  createBrawlInput({ send: (m) => sent.push(m), serverNow: () => server, readyAt: () => readyAt, chain: () => chain, show: (k) => shown.push(k) });
 
 beforeEach(() => {
   vi.useFakeTimers();
-  [server, readyAt, sent, shown] = [1000, 0, [], []];
+  [server, readyAt, chain, sent, shown] = [1000, 0, null, [], []];
 });
 afterEach(() => vi.useRealTimers());
 
@@ -216,6 +217,71 @@ describe('direction + four buttons (006 US1)', () => {
 
 // T056: frames longer than the flash (120 ms on a slow phone) skipped it entirely, and a press handled after the frame's flash check
 // read the same performance.now() as that frame.
+describe('jab chain (006 US2, FR-005)', () => {
+  // My jab2 hit at 1000 with a 150 hitstop: readyAt 1500, the chain's next hit from 1350 for 400.
+  const afterJab = (step: number) => {
+    chain = { step, at: 1000 };
+    readyAt = 1000 + 150 + 350;
+  };
+  const sentAt = (d: Dir, step = 2) => {
+    afterJab(step);
+    server = 1000;
+    input().press('jab', d);
+    for (; server < 1600 && !sent.length; server++) vi.advanceTimersByTime(1);
+    return server - 1;
+  };
+
+  it('the next jab and a branch go from the hit time + the jab cooldown, not readyAt (no hitstop wait)', () => {
+    expect(sentAt('none')).toBe(1350);
+    sent = [];
+    expect(sentAt('fwd')).toBe(1350);
+    sent = [];
+    expect(sentAt('up', 3)).toBe(1350);
+  });
+
+  it('a press that is not the chain’s next hit waits for readyAt: a low kick after jab1, a plain jab after jab3', () => {
+    expect(sentAt('down', 1)).toBe(1500);
+    sent = [];
+    expect(sentAt('none', 3)).toBe(1500);
+  });
+
+  it('after the chain window it waits for readyAt again', () => {
+    afterJab(2);
+    server = 1751;
+    readyAt = 1800;
+    const i = input();
+    i.press('jab');
+    expect(sent).toEqual([]);
+    server = 1800;
+    vi.advanceTimersByTime(49);
+    expect(sent).toHaveLength(1);
+  });
+});
+
+describe('3D move input (PR #122 review handed to T020)', () => {
+  const none = { forward: false, backward: false, leftward: false, rightward: false };
+  const still = { active: false, x: 0, y: 0 };
+  // Camera looking along −z: forward is [0, −1], right is [1, 0].
+  const cam: [number, number] = [0, -1];
+
+  it('keys turn into the camera’s directions, held keys alone (not the body’s speed)', () => {
+    expect(moveInput(none, still, cam)).toBeNull();
+    expect(moveInput({ ...none, forward: true }, still, cam)).toEqual([0, -1]);
+    expect(moveInput({ ...none, backward: true }, still, cam)).toEqual([0, 1]);
+    expect(moveInput({ ...none, rightward: true }, still, cam)).toEqual([1, 0]);
+    expect(moveInput({ ...none, forward: true, backward: true }, still, cam)).toBeNull();
+  });
+
+  it('the joystick wins over the keys, y forward and x right', () => {
+    expect(moveInput({ ...none, backward: true }, { active: true, x: 0, y: 0.8 }, cam)).toEqual([0, -0.8]);
+    expect(moveInput(none, { active: true, x: 0.5, y: 0 }, [1, 0])).toEqual([0, 0.5]);
+  });
+
+  it('W with J in one frame reads forward while the body still stands (facing the camera’s way)', () => {
+    expect(skillDir({ up: false, down: false, move: moveInput({ ...none, forward: true }, still, cam), facing: [0, -1] })).toBe('fwd');
+  });
+});
+
 describe('swing flash', () => {
   it('stays on for its duration, and on at least the next frame however long frames take', () => {
     const f = flashTimer(120);

@@ -4,7 +4,7 @@ import type { Vec3 } from '../themes.ts';
 import { newCombo, type ComboState } from './combo.ts';
 import type { Launch } from './flight.ts';
 import { facingDir, type SkillId } from './knockback.ts';
-import { isBranch, moveOf, type Button, type Dir } from './moves.ts';
+import { chainsOn, moveOf, type Button, type Dir } from './moves.ts';
 import type { Tuning } from './tuning.ts';
 
 export type Fighter = {
@@ -88,7 +88,7 @@ export function trySkill(f: Fighter, k: Button, d: Dir, airborne: boolean, now: 
   const step = k === 'jab' && !airborne ? chainStep(f, now, t) : 0;
   const id = moveOf(k, d, airborne, step);
   // The next jab or a branch skips readyAt; a new jab1 after the 3rd or a low kick waits for it (FR-011).
-  const chained = step > 0 && (id === `jab${step + 1}` || isBranch(id));
+  const chained = chainsOn(step, id);
   if (!id || (!chained && now < f.readyAt)) return null;
   // Only the plain smash charges (R3: up / down + smash do not).
   if (id === 'smash') return { id, chargeMs: holdAt === null ? 0 : Math.min(now - holdAt, t.smashChargeMs) };

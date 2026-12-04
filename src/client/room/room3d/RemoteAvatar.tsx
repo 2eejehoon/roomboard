@@ -10,6 +10,7 @@ import type { Pose } from '../../../core/room-session.ts';
 import { damageColor } from '../../../core/brawl/feel.ts';
 import type { Launch } from '../../../core/brawl/flight.ts';
 import { TUNING } from '../../../core/brawl/tuning.ts';
+import { t } from '../../i18n/t.ts';
 import type { Vec3 } from '../../../core/themes.ts';
 import { LOOKS } from '../../brawl/looks.ts';
 import { flightOf, type BrawlState } from '../../brawl/store.ts';
@@ -64,6 +65,23 @@ export function DamageLabel({ damage }: { damage: number }) {
   );
 }
 
+// 006 FR-023: "N HIT" over a fighter, read per frame (it goes by time, with no message), so Scene does not re-render for it.
+export function ComboLabel({ shown }: { shown: () => number | null }) {
+  const span = useRef<HTMLSpanElement>(null);
+  useFrame(() => {
+    const el = span.current;
+    if (!el) return;
+    const n = shown();
+    el.style.display = n === null ? 'none' : '';
+    if (n !== null) el.textContent = t('brawl.comboHit', { n });
+  });
+  return (
+    <Html position={[0, 2.7, 0]} center>
+      <span ref={span} style={{ display: 'none', whiteSpace: 'nowrap', padding: '2px 6px', borderRadius: 4, background: LOOKS.damageText.background, color: LOOKS.comboHit.color, fontWeight: 700 }} />
+    </Html>
+  );
+}
+
 // 004 FR-021: the flight's own points from the start up to now, so every screen draws the same trail (FR-024). World space: put it
 // outside the avatar's group. at: the step index now, read per frame (not React state, so Scene does not re-render).
 export function Trail({ launch, blocks, at }: { launch: Launch; blocks: BrawlState['blocks']; at: () => number }) {
@@ -77,7 +95,8 @@ export function Trail({ launch, blocks, at }: { launch: Launch; blocks: BrawlSta
 
 // damage: null outside the arena. fly: the replayed knockback position while flying (004 R3), which wins over the poses.
 // stopped: the attacker's hitstop (FR-020), when the avatar holds where it is.
-export function RemoteAvatar({ peer, damage, fly, stopped }: { peer: Peer; damage: number | null; fly: () => Vec3 | null; stopped: () => boolean }) {
+type RemoteProps = { peer: Peer; damage: number | null; fly: () => Vec3 | null; stopped: () => boolean; combo: () => number | null };
+export function RemoteAvatar({ peer, damage, fly, stopped, combo }: RemoteProps) {
   const group = useRef<Group>(null);
   const from = useRef({ p: new Vector3(...peer.p), r: peer.r, at: 0 });
   const to = useRef({ p: new Vector3(...peer.p), r: peer.r });
@@ -121,6 +140,7 @@ export function RemoteAvatar({ peer, damage, fly, stopped }: { peer: Peer; damag
         <span style={{ whiteSpace: 'nowrap', padding: '2px 6px', borderRadius: 4, background: 'rgba(0,0,0,0.5)', color: 'white' }}>{peer.nickname}</span>
       </Html>
       {damage !== null && <DamageLabel damage={damage} />}
+      {damage !== null && <ComboLabel shown={combo} />}
     </group>
   );
 }

@@ -1,16 +1,17 @@
 // Skill input (R2, FR-012, FR-032; 006 FR-001·004, R3): a button with the direction held at the press turns into brawl messages;
 // the server picks the move (moveOf). The screen shows the swing at once (show) and the server's swing confirms it. A jab pressed
-// during the cooldown is held and sent once the server clock passes readyAt.
+// during the cooldown is held and sent once the server clock passes readyAt, or the chain's next hit from its time (006 FR-005).
 import type { BrawlMessage } from '../../core/brawl/brawl-session.ts';
-import type { Button, Dir } from '../../core/brawl/moves.ts';
+import { chainsOn, moveOf, type Button, type Dir } from '../../core/brawl/moves.ts';
 import { TUNING } from '../../core/brawl/tuning.ts';
 
-type Deps = { send: (m: BrawlMessage) => void; serverNow: () => number; readyAt: () => number; show: (k: Button) => void };
+type Chain = { step: number; at: number } | null;
+type Deps = { send: (m: BrawlMessage) => void; serverNow: () => number; readyAt: () => number; chain: () => Chain; show: (k: Button) => void };
 
 // 006 R3: the PC keys of the four buttons and the held up and down (C is also crouch).
 export const SKILL_KEYS = { jab: 'KeyJ', smash: 'KeyK', throw: 'KeyL', special: 'KeyO', up: 'KeyQ', down: 'KeyC' } as const;
 
-export function createBrawlInput({ send, serverNow, readyAt, show }: Deps) {
+export function createBrawlInput({ send, serverNow, readyAt, chain, show }: Deps) {
   let nonce = 0;
   let held: ReturnType<typeof setTimeout> | undefined;
   // The direction of a plain smash being charged, sent on release; null when none is charging.
@@ -24,8 +25,15 @@ export function createBrawlInput({ send, serverNow, readyAt, show }: Deps) {
     send({ t: 'skill', k, d, nonce: `s${++nonce}` });
   };
   // The estimate reads the server clock late (R3), so a jab sent at readyAt by it never arrives early.
+  // The chain's next hit goes from the last jab's hit time + its cooldown while the window is open (the server's chainStep), so
+  // a branch after jab3 does not wait for the finisher hitstop.
+  const jabReady = (d: Dir) => {
+    const c = chain();
+    const from = c ? c.at + TUNING.skills[`jab${c.step}` as 'jab1'].cooldownMs : 0;
+    return c && chainsOn(c.step, moveOf('jab', d, false, c.step)) && serverNow() <= from + TUNING.jabChainMs ? from : readyAt();
+  };
   const waitThenJab = (d: Dir) => {
-    const wait = Math.max(readyAt(), guess) - serverNow();
+    const wait = Math.max(jabReady(d), guess) - serverNow();
     if (wait <= 0) {
       held = undefined;
       skill('jab', d);
@@ -71,6 +79,14 @@ export function skillDir({ up, down, move, facing }: { up: boolean; down: boolea
   if (!move || !n) return 'none';
   const dot = (move[0] * facing[0] + move[1] * facing[1]) / n;
   return dot >= TUNING.skillDir.dot ? 'fwd' : dot <= -TUNING.skillDir.dot ? 'back' : 'none';
+}
+
+// The move input in world [x, z] as ecctrl reads it: the joystick, else the keys, along the camera's forward [x, z] and its
+// right. The held input, not the body's speed, so forward + jab in one frame and during my hitstop still reads (PR #122 review).
+type Keys = { forward: boolean; backward: boolean; leftward: boolean; rightward: boolean };
+export function moveInput(k: Keys, stick: { active: boolean; x: number; y: number }, [fx, fz]: [number, number]): [number, number] | null {
+  const [f, r] = stick.active ? [stick.y, stick.x] : [+k.forward - +k.backward, +k.rightward - +k.leftward];
+  return f || r ? [fx * f - fz * r, fz * f + fx * r] : null;
 }
 
 // 006 FR-004: a touch pushed up or down past pushFraction of the button size (screen y grows down).

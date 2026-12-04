@@ -72,7 +72,7 @@ export function ArenaSide({ state, move, brawl }: { state: RoomState; move: Move
     return () => clearTimeout(id);
   }, [stunUntil, crouching]);
   useEffect(() => {
-    const i = createBrawlInput({ send: brawl, serverNow: () => serverNow(live.current, Date.now()), readyAt: () => live.current.readyAt, show: () => {} });
+    const i = createBrawlInput({ send: brawl, serverNow: () => serverNow(live.current, Date.now()), readyAt: () => live.current.readyAt, chain: () => live.current.chain, show: () => {} });
     input.current = i;
     return () => i.dispose();
   }, [brawl]);
@@ -204,7 +204,8 @@ export function BrawlLog({ brawl, name }: { brawl: BrawlState; name: (peerId: st
 function logLine(e: LogEntry, name: (peerId: string) => string): string {
   switch (e.kind) {
     case 'hit':
-      return t('brawl.log.hit', { by: name(e.by!), target: name(e.peerId), damage: e.damage! });
+      // 006 FR-023: the combo count rides on the hit's own line from 2 real hits.
+      return t(e.real && e.real >= 2 ? 'brawl.log.combo' : 'brawl.log.hit', { by: name(e.by!), target: name(e.peerId), damage: e.damage!, n: e.real ?? 0 });
     case 'ko':
     case 'respawn':
       return t(e.kind === 'ko' ? 'brawl.log.ko' : 'brawl.log.respawn', { name: name(e.peerId) });
