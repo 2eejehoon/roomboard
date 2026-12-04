@@ -6,10 +6,12 @@ on:
 permissions:
   contents: read
 jobs:
-  ci:
+  # 007 research R7: the E2E run (126+ tests on software WebGL) passed 15 min in one job (16~20 min on PR #133), so the checks
+  # and each Playwright project run side by side, and the required check `ci` is the job that collects them: a failed, cancelled
+  # or skipped part fails it (a skipped required check would otherwise count as passed).
+  checks:
     runs-on: ubuntu-latest
-    # main's runs already took 12~14.5 min (126 E2E on software WebGL); 15 cut PR #122's E2E off mid-run.
-    timeout-minutes: 25
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -24,13 +26,30 @@ jobs:
       - run: node scripts/characters/check.mjs
       - run: npm run build
       - run: npm run check:bundle
+  e2e:
+    runs-on: ubuntu-latest
+    # One project's half of the run; main's whole run took 12~14.5 min, and 15 cut PR #122's E2E off mid-run.
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [desktop, mobile]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # perf.spec runs on the production build.
+      - run: npm run build
       - run: npx playwright install --with-deps chromium
-      - run: npm run test:e2e -- --trace off
+      - run: npm run test:e2e -- --trace off --project ${{ matrix.project }}
       # 003 FR-013: baseline screens for the operator, on success too (specs/003-visual-quality/contracts/visual-baseline.md).
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: visual
+          name: visual-${{ matrix.project }}
           path: test-results/visual/
           retention-days: 7
           if-no-files-found: ignore
@@ -38,9 +57,20 @@ jobs:
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: e2e-results
+          name: e2e-results-${{ matrix.project }}
           path: test-results/
           retention-days: 7
+  ci:
+    if: always()
+    needs: [checks, e2e]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "checks and e2e: $RESULTS"
+          for r in $RESULTS; do [ "$r" = success ] || exit 1; done
   test-first:
     # FR-021: on fix-agent PRs the first commit must add a test that fails there and passes at head.
     if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'agent/')
