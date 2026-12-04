@@ -12,8 +12,8 @@ import type { Pose } from '../../../core/room-session.ts';
 import { shadowed } from './RemoteAvatar.tsx';
 
 export const CHARACTER_URL = '/assets/characters/characters.glb';
-// shortcut: crouch (006 move.a) stands idle and the arena has no stance yet; US2 (tasks T013) plays every clip from pose.ts.
-const CLIPS: Record<Pose['a'], string> = { idle: 'Idle', walk: 'Walk', run: 'Run', jump: 'Jump', crouch: 'Idle' };
+// shortcut: the moving clips only, no arena stance or skills yet; US2 (tasks T013) plays every clip from pose.ts.
+const CLIPS: Record<Pose['a'], string> = { idle: 'Idle', walk: 'Walk', run: 'Run', jump: 'Air', crouch: 'Crouch' };
 const SCALE = 0.5; // the generator exports at 2 units a metre (UNITS), so the character is 1.55 m
 
 // The generator wrote the guide's hex values into the baked colours as linear numbers (v2, approved); keep them as they are.
