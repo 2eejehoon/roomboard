@@ -10,7 +10,7 @@
 | `blocks.<kind>.shape` | `'round'`(흙: 부푼 윗면) 또는 `'chamfer'`(돌: 각진 모따기) | 지오메트리 하나당 ≤ 30삼각형(R3) |
 | `blocks.<kind>.tile` | 아틀라스 첫 칸 번호 | 단계 i는 `tile + i` |
 | `blocks.<kind>.stages` | 내구 단계 모습 수(흙 1, 돌 4) | `stageOf(hp, TUNING.block.hp[kind], stages)` = 0(멀쩡)…stages−1(마지막 금) |
-| `island` | 섬 땅·바위·풀 색, 크기 여백, 시드 | 충돌체 없음(FR-010) |
+| `island` | 섬 풀·흙·바위 색, 시드 | 충돌체 없음(FR-010). 테두리 너비는 `SHADOW.margin`, 구덩이 바닥은 `koY`(판례 2026-12-02-island-pit) |
 | `atlas` | 칸 크기(px), 한 줄 칸 수 | 전체 ≤ 512²(R3) |
 
 새 블록 종류(006)는 `blocks`에 한 줄과 아틀라스 칸을 더한다. 드로우콜은 종류마다 1(패스마다).
@@ -26,7 +26,7 @@
 | `fill` `{ sky, ground, intensity }` | 반구광 |
 | `rim` `{ color, intensity }` | 그림자 없는 방향광, 카메라 반대쪽(R5) |
 | `point?` `{ color, intensity, position, distance }` | 그림자 없는 점광 0~1개 |
-| `arena` `{ sky, horizon, fog }` | 경기장 하늘·배경 분위기(카페 해 질 녘, 도서관 밤, 정원 낮, FR-011) |
+| `arena` `{ sky, horizon }` | 경기장 하늘(머리 위)·지평선 색(카페 해 질 녘, 도서관 밤, 정원 낮, FR-011). 내가 경기장에 있을 때만 쓴다 |
 
 옛 `sun`·`ambient`는 `key`·`fill`로 이름을 바꾸고 모든 사용처를 같은 PR에서 고친다.
 

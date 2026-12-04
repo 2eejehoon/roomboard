@@ -1,4 +1,4 @@
-// 004 T024: the arena island (FR-014, FR-016): blocks as one instanced mesh per kind (007 R3) with fixed colliders to walk on, the exit
+// 004 T024: the arena island (FR-014, FR-016), on 007's island (map/island.ts): blocks as one instanced mesh per kind (007 R3) with fixed colliders to walk on, the exit
 // cell and the edge drawn in LOOKS.arena colours. The room's entrance cell is drawn by Entrance.
 import { CuboidCollider, RigidBody } from '@react-three/rapier';
 import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -8,6 +8,7 @@ import type { Vec3 } from '../../../core/themes.ts';
 import { BLOCK_KINDS } from '../../brawl/input.ts';
 import { LOOKS } from '../../brawl/looks.ts';
 import { blockMeshes, updateBlocks } from './map/blocks.ts';
+import { islandMesh } from './map/island.ts';
 import type { BrawlState } from '../../brawl/store.ts';
 
 export const ARENA = makeArena(TUNING);
@@ -31,9 +32,11 @@ export const Arena = memo(function Arena({ diff }: { diff: BrawlState['blocks'] 
   const [w, , d] = ARENA.size.map((n) => n * S);
   const top = ARENA.origin[1] + S;
   const exit = centre(ARENA.exit);
+  const [island] = useState(() => islandMesh(ARENA));
   return (
     <group>
       <Blocks grid={grid} />
+      <primitive object={island} />
       <RigidBody type="fixed" colliders={false}>
         {[...grid.values()].map((b) => (
           <CuboidCollider key={cellKey(b.cell)} args={[S / 2, S / 2, S / 2]} position={centre(b.cell)} />

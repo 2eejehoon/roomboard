@@ -1,0 +1,70 @@
+import { describe, expect, it } from 'vitest';
+import { makeArena } from '../../src/core/brawl/arena.ts';
+import { TUNING } from '../../src/core/brawl/tuning.ts';
+import { THEME_IDS, THEMES } from '../../src/core/themes.ts';
+import { SHADOW } from '../../src/client/room/room3d/lights.ts';
+import { islandGeometry } from '../../src/client/room/room3d/map/island.ts';
+import { skyGeometry } from '../../src/client/room/room3d/map/sky.ts';
+import { BUDGET } from '../bench/perf-scene/budget.ts';
+
+// 007 FR-010·011, judgement unchanged: the island is looks only (no collider, ARENA untouched), stays out of where people play
+// and fall, and fits the island-and-sky share of the arena budget. Precedent 2026-12-02-island-pit.
+const ARENA = makeArena(TUNING);
+const [x0, y0, z0] = ARENA.origin;
+const [w, , d] = ARENA.size.map((n) => n * ARENA.cellSize);
+const points = (g: ReturnType<typeof islandGeometry>) => {
+  const p = g.getAttribute('position');
+  return Array.from({ length: p.count }, (_, i) => [p.getX(i), p.getY(i), p.getZ(i)] as const);
+};
+const tris = (g: ReturnType<typeof islandGeometry>) => (g.index ? g.index.count : g.getAttribute('position').count) / 3;
+
+describe('island', () => {
+  const island = islandGeometry(ARENA);
+  const pts = points(island);
+
+  it('nothing reaches the floor blocks: every point is at or below the floor bottom', () => {
+    expect(Math.max(...pts.map(([, y]) => y))).toBeLessThanOrEqual(y0);
+  });
+
+  it('under the floor, past an edge as wide as the margin, there is only the pit floor at the knock-out height: a broken floor shows a drop', () => {
+    const m = SHADOW.margin;
+    const under = pts.filter(([x, , z]) => x > x0 + m && x < x0 + w - m && z > z0 + m && z < z0 + d - m);
+    expect(under.length).toBeGreaterThan(0);
+    expect(Math.max(...under.map(([, y]) => y))).toBeLessThanOrEqual(ARENA.koY);
+  });
+
+  it('the rim around the plate stays inside the shadow margin, where it takes shadows', () => {
+    const m = SHADOW.margin;
+    for (const [x, , z] of pts) {
+      expect(x).toBeGreaterThanOrEqual(x0 - m);
+      expect(x).toBeLessThanOrEqual(x0 + w + m);
+      expect(z).toBeGreaterThanOrEqual(z0 - m);
+      expect(z).toBeLessThanOrEqual(z0 + d + m);
+    }
+  });
+
+  it('island and sky together stay in the island-and-sky triangle share', () => {
+    expect(tris(island) + tris(skyGeometry(THEMES.cafe.look.arena))).toBeLessThanOrEqual(BUDGET.arenaTris.islandTris);
+  });
+
+  it('grass, earth and rock: at least three colours', () => {
+    const c = island.getAttribute('color');
+    const colours = new Set(Array.from({ length: c.count }, (_, i) => [c.getX(i), c.getY(i), c.getZ(i)].map((v) => v.toFixed(2)).join()));
+    expect(colours.size).toBeGreaterThanOrEqual(3);
+  });
+
+  it('the same code makes the same island (seeded)', () => {
+    expect(points(islandGeometry(ARENA))).toEqual(pts);
+  });
+});
+
+describe.each(THEME_IDS)('%s sky', (id) => {
+  it('goes from the sky colour overhead to the horizon colour, not one plain colour', () => {
+    const g = skyGeometry(THEMES[id].look.arena);
+    const c = g.getAttribute('color');
+    const p = g.getAttribute('position');
+    const top = [...Array(p.count).keys()].reduce((a, i) => (p.getY(i) > p.getY(a) ? i : a), 0);
+    const low = [...Array(p.count).keys()].reduce((a, i) => (p.getY(i) < p.getY(a) ? i : a), 0);
+    expect([c.getX(top), c.getY(top), c.getZ(top)]).not.toEqual([c.getX(low), c.getY(low), c.getZ(low)]);
+  });
+});

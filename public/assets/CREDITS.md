@@ -72,6 +72,8 @@
 | 에셋 | 생성 코드 |
 |---|---|
 | 경기장 블록(흙·돌 지오메트리, 블록 아틀라스 256², 돌 금 간 단계) | `src/client/room/room3d/map/blocks.ts` |
+| 경기장 섬(풀 테두리·흙·바위, 정점 색) | `src/client/room/room3d/map/island.ts` |
+| 경기장 하늘(정점 색 돔, 먼 섬·구름) | `src/client/room/room3d/map/sky.ts` |
 
 ## 용량 (테마별 첫 로딩)
 
