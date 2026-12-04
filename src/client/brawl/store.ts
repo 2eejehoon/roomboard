@@ -10,7 +10,16 @@ import { LOOKS } from './looks.ts';
 
 // from/fromAt: where the fighter was drawn when the launch arrived, so a late one is caught up, not jumped to.
 // stopUntil: the hitstop's end in server time (FR-020): the attacker's at + hitstopMs, a target's launch.t.
-export type FighterView = { damage: number; launch: Launch | null; from: Vec3 | null; fromAt: number; knockedOut: boolean; stopUntil: number };
+// combo: hits[].real of this window and when "N HIT" goes, at + stunMs + lingerMs in server time (006 FR-023).
+export type FighterView = {
+  damage: number;
+  launch: Launch | null;
+  from: Vec3 | null;
+  fromAt: number;
+  knockedOut: boolean;
+  stopUntil: number;
+  combo: { real: number; until: number } | null;
+};
 export type BrawlState = {
   // min(received − at): the server clock read late, never early (R2).
   offset: number | null;
@@ -18,6 +27,8 @@ export type BrawlState = {
   blocks: Extract<ServerMessage, { t: 'welcome' }>['arena']['blocks'];
   // When my next move is accepted, in server time (swing.readyAt of my swings: one readyAt for every move, 006 data-model).
   readyAt: number;
+  // My last jab of the chain (swing.step, at): its next hit goes from at + the jab cooldown, before readyAt (006 FR-005).
+  chain: { step: number; at: number } | null;
   // When my hitstun ends, in server time (hits[].stunMs on me): the server drops move.a until then (PR #122 review).
   stunUntil: number;
   // The last few hits and knock-outs, for the 2D live log (FR-033).
@@ -30,12 +41,12 @@ export type BrawlState = {
 };
 type Running = Extract<ServerMessage, { t: 'match'; state: 'running' }>;
 type Entry =
-  | { kind: 'hit' | 'ko' | 'respawn'; peerId: string; by?: string; damage?: number }
+  | { kind: 'hit' | 'ko' | 'respawn'; peerId: string; by?: string; damage?: number; real?: number }
   | { kind: 'start' | 'cancel' }
   | { kind: 'end'; ranks: NonNullable<BrawlState['result']> };
 export type LogEntry = { id: number } & Entry;
 
-export const initialBrawl: BrawlState = { offset: null, fighters: {}, blocks: [], readyAt: 0, stunUntil: 0, log: [], shakeAt: -Infinity, match: null, result: null };
+export const initialBrawl: BrawlState = { offset: null, fighters: {}, blocks: [], readyAt: 0, chain: null, stunUntil: 0, log: [], shakeAt: -Infinity, match: null, result: null };
 const LOG_SIZE = 5;
 const logged = (s: BrawlState, ...entries: Entry[]): LogEntry[] => {
   let id = s.log.at(-1)?.id ?? 0;
@@ -64,7 +75,13 @@ export function flightPosition(s: BrawlState, peerId: string, local: number): Ve
   return k >= 1 || !f.from ? on : (on.map((v, i) => f.from![i] + (v - f.from![i]) * k) as Vec3);
 }
 
-const blank: FighterView = { damage: 0, launch: null, from: null, fromAt: 0, knockedOut: false, stopUntil: 0 };
+const blank: FighterView = { damage: 0, launch: null, from: null, fromAt: 0, knockedOut: false, stopUntil: 0, combo: null };
+
+// "N HIT" over a fighter now, or null: from 2 real hits until the combo's until (006 FR-023).
+export function comboShown(s: BrawlState, peerId: string, local: number): number | null {
+  const c = s.fighters[peerId]?.combo;
+  return c && c.real >= 2 && serverNow(s, local) < c.until ? c.real : null;
+}
 
 // The looks every screen derives alike from server values (FR-024); the E2E hook compares them across screens.
 export function feel(s: BrawlState, peerId: string) {
@@ -106,12 +123,18 @@ export function applyBrawl(s: BrawlState, msg: ServerMessage, received: number, 
       };
     case 'swing': {
       let fighters = msg.hits.length ? set(msg.peerId, { stopUntil: msg.at + msg.hitstopMs }) : next.fighters;
-      for (const h of msg.hits)
-        fighters = { ...fighters, [h.peerId]: { ...(fighters[h.peerId] ?? blank), damage: h.damage, stopUntil: h.launch.t, ...launched(h.peerId, h.launch) } };
-      const log = logged(next, ...msg.hits.map((h) => ({ kind: 'hit' as const, peerId: h.peerId, by: msg.peerId, damage: h.damage })));
+      for (const h of msg.hits) {
+        const was = fighters[h.peerId] ?? blank;
+        // A guarded hit or a push-off (real 0) does not touch the window (contracts swing).
+        const combo = h.real > 0 ? { real: h.real, until: msg.at + h.stunMs + LOOKS.comboHit.lingerMs } : was.combo;
+        fighters = { ...fighters, [h.peerId]: { ...was, damage: h.damage, stopUntil: h.launch.t, combo, ...launched(h.peerId, h.launch) } };
+      }
+      const log = logged(next, ...msg.hits.map((h) => ({ kind: 'hit' as const, peerId: h.peerId, by: msg.peerId, damage: h.damage, real: h.real })));
       const shakeAt = msg.hits.some((h) => h.launch.s >= LOOKS.shake.strengthFrom) ? received : s.shakeAt;
       const stunUntil = Math.max(s.stunUntil, ...msg.hits.filter((h) => h.peerId === me).map((h) => msg.at + h.stunMs));
-      return { ...next, fighters, log, shakeAt, stunUntil, readyAt: msg.peerId === me ? msg.readyAt : s.readyAt };
+      const mine = msg.peerId === me;
+      const chain = mine ? (msg.step ? { step: msg.step, at: msg.at } : null) : s.chain;
+      return { ...next, fighters, log, shakeAt, stunUntil, chain, readyAt: mine ? msg.readyAt : s.readyAt };
     }
     case 'launch':
       return { ...next, fighters: set(msg.peerId, { ...launched(msg.peerId, msg.launch), ...(msg.wall && { damage: msg.wall.damage }) }) };
@@ -128,7 +151,7 @@ export function applyBrawl(s: BrawlState, msg: ServerMessage, received: number, 
     case 'knocked_out': {
       const match = next.match && msg.stocks !== null ? { ...next.match, players: next.match.players.map((p) => (p.peerId === msg.peerId ? { ...p, stocks: msg.stocks! } : p)) } : next.match;
       // Out of the match (FR-026): no respawn follows, the server already moved them to the room spawn (RoomStore places them).
-      const fighters = msg.out ? without(msg.peerId) : set(msg.peerId, { launch: null, from: null, knockedOut: true });
+      const fighters = msg.out ? without(msg.peerId) : set(msg.peerId, { launch: null, from: null, knockedOut: true, combo: null });
       return { ...next, fighters, match, log: logged(next, { kind: 'ko', peerId: msg.peerId }) };
     }
     case 'match':

@@ -1,7 +1,7 @@
 // T011: the screen's brawl state (R3): server clock estimate, replaying launches with the core flight, late catch-up.
 import { describe, expect, it } from 'vitest';
 import { LOOKS } from '../../src/client/brawl/looks.ts';
-import { feel, flightOf, flightPosition, serverNow, shakeOffset, stopped } from '../../src/client/brawl/store.ts';
+import { comboShown, feel, flightOf, flightPosition, serverNow, shakeOffset, stopped } from '../../src/client/brawl/store.ts';
 import { RoomStore } from '../../src/client/state/room-store.ts';
 import { buildGrid, makeArena } from '../../src/core/brawl/arena.ts';
 import { positionAt, simulate, type Launch } from '../../src/core/brawl/flight.ts';
@@ -121,6 +121,16 @@ describe('brawl store (R3)', () => {
     s.apply({ t: 'respawned', peerId: 'b', p: [24.5, 1, 4.5], at: 24_000 }, 24_050);
     expect(s.getState().brawl.fighters.b).toMatchObject({ damage: 0, knockedOut: false });
     expect(s.getState().peers[0].p).toEqual([24.5, 1, 4.5]);
+  });
+
+  it('keeps the jab chain step and hit time of my last swing; another move or someone else’s swing does not set it (FR-005)', () => {
+    const s = store();
+    s.apply({ ...swing(20_000), step: 2 } as ServerMessage, 20_050);
+    expect(s.getState().brawl.chain).toEqual({ step: 2, at: 20_000 });
+    s.apply({ ...swing(20_400), peerId: 'b' } as ServerMessage, 20_450);
+    expect(s.getState().brawl.chain).toEqual({ step: 2, at: 20_000 });
+    s.apply({ ...swing(20_700), move: 'push', step: undefined } as ServerMessage, 20_750);
+    expect(s.getState().brawl.chain).toBeNull();
   });
 
   it('my own respawn moves me', () => {
@@ -263,5 +273,57 @@ describe('brawl store: match (US4, T049)', () => {
     s.apply({ t: 'match', state: 'cancelled', at: 21_000 }, 21_050);
     expect(s.getState().brawl).toMatchObject({ match: null, result: null });
     expect(s.getState().brawl.log.at(-1)).toMatchObject({ kind: 'cancel' });
+  });
+});
+
+// 006 FR-023, contracts swing: "N HIT" over the target is hits[].real of this window, gone lingerMs after at + stunMs.
+describe('brawl store: N HIT (006 US2, FR-023)', () => {
+  const hitAt = (at: number, real: number, stunMs = 600, extra: object = {}) => {
+    const m = swing(at) as Extract<ServerMessage, { t: 'swing' }>;
+    return { ...m, hits: [{ ...m.hits[0], real, stunMs, ...extra }] } as ServerMessage;
+  };
+  // Local times: the store's offset is 100 after welcome (received − at).
+  const shown = (s: RoomStore, server: number) => comboShown(s.getState().brawl, 'b', server + 100);
+
+  it('shows real HIT from 2, not for 1', () => {
+    const s = store();
+    s.apply(hitAt(20_000, 1), 20_100);
+    expect(shown(s, 20_100)).toBeNull();
+    s.apply(hitAt(20_350, 2, 540), 20_450);
+    expect(shown(s, 20_400)).toBe(2);
+  });
+
+  it('with no next hit by at + stunMs, it goes lingerMs after that', () => {
+    const s = store();
+    s.apply(hitAt(20_000, 1), 20_100);
+    s.apply(hitAt(20_350, 2, 540), 20_450);
+    const end = 20_350 + 540 + LOOKS.comboHit.lingerMs;
+    expect(shown(s, end - 1)).toBe(2);
+    expect(shown(s, end)).toBeNull();
+  });
+
+  it('a later hit keeps counting; a guarded hit (real 0) leaves it as it is', () => {
+    const s = store();
+    s.apply(hitAt(20_000, 2), 20_100);
+    s.apply(hitAt(20_350, 3, 486), 20_450);
+    expect(shown(s, 20_400)).toBe(3);
+    s.apply(hitAt(20_500, 0, 100, { guarded: true }), 20_600);
+    expect(shown(s, 20_550)).toBe(3);
+  });
+
+  it('a knock-out clears it at once; so does a respawn', () => {
+    const s = store();
+    s.apply(hitAt(20_000, 4), 20_100);
+    s.apply({ t: 'knocked_out', peerId: 'b', respawnAt: 24_000, stocks: null, out: false, at: 20_200 }, 20_300);
+    expect(shown(s, 20_250)).toBeNull();
+    s.apply(hitAt(25_000, 2), 25_100);
+    s.apply({ t: 'respawned', peerId: 'b', p: [24.5, 1, 4.5], at: 25_100 }, 25_200);
+    expect(shown(s, 25_150)).toBeNull();
+  });
+
+  it('the 2D live log line carries real (one line per hit, the count on it)', () => {
+    const s = store();
+    s.apply(hitAt(20_000, 4), 20_100);
+    expect(s.getState().brawl.log.at(-1)).toMatchObject({ kind: 'hit', peerId: 'b', by: 'me', real: 4 });
   });
 });

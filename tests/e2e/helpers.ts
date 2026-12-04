@@ -128,3 +128,15 @@ export async function themeRoom(page: Page, themeId: string): Promise<string> {
   const { items } = (await (await page.request.get('/api/rooms')).json()) as { items: { id: string; title: string }[] };
   return items.find((r) => r.title === title)?.id ?? createRoom(page, title, 'owner-pass', themeId);
 }
+
+// 006: the server's swings as the page's room socket received them (swing.move is the move the server picked).
+export type Swing = { peerId: string; move: string; at: number; readyAt: number; hits: { peerId: string; real: number; launch: { v: number[] } }[] };
+export const swingsOf = (page: Page) => {
+  const got: Swing[] = [];
+  page.on('websocket', (ws) =>
+    ws.on('framereceived', ({ payload }) => {
+      if (typeof payload === 'string' && payload.startsWith('{"t":"swing"')) got.push(JSON.parse(payload));
+    }),
+  );
+  return got;
+};

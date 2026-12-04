@@ -14,4 +14,6 @@ export const LOOKS = {
   // Readable on the label's dark chip over any sky, and on the 2D side view's dark background.
   damageText: { background: 'rgba(0,0,0,0.75)', colors: { white: '#ffffff', yellow: '#ffd60a', red: '#ff8a8a' } },
   shake: { strengthFrom: 20, amplitude: 0.15, durationMs: 200 },
+  // 006 FR-023: how long "N HIT" stays after the combo window closes.
+  comboHit: { lingerMs: 800, color: '#ff9f43' },
 } as const;

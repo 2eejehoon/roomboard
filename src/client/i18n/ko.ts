@@ -136,6 +136,8 @@ export const ko = {
   'brawl.back': '뒤 줄',
   'brawl.controls': '경기장 조작',
   'brawl.log.hit': '{by} 님이 {target} 님을 쳤어요 ({damage}%)',
+  'brawl.log.combo': '{by} 님이 {target} 님을 쳤어요 ({damage}%, {n} HIT)',
+  'brawl.comboHit': '{n} HIT',
   'brawl.log.ko': '{name} 님이 떨어졌어요',
   'brawl.log.respawn': '{name} 님이 다시 섰어요',
   'brawl.shakeOff': '화면 흔들림 끄기',

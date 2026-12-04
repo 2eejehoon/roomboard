@@ -59,6 +59,25 @@ describe('skills (004 FR-007·008·012 as widened by 006 FR-005, data-model read
     expect(press(f, 'jab', 1550)?.id).toBe('jab1');
   });
 
+  it('a branch after the 2nd hit goes from its hit time + 350 too (FR-006: after the 2nd and the 3rd)', () => {
+    const f = newFighter(0, T);
+    jabAt(f, 0);
+    jabAt(f, 350, 60);
+    expect(trySkill(f, 'jab', 'up', false, 699, T)).toBeNull();
+    expect(trySkill(f, 'jab', 'up', false, 700, T)?.id).toBe('rise');
+    expect(trySkill(f, 'jab', 'down', false, 700, T)?.id).toBe('lowSweep');
+  });
+
+  it('only the next jab or a branch skips readyAt: smash, throw, special and a low kick in the chain window wait (FR-005, readyAt)', () => {
+    const f = newFighter(0, T);
+    jabAt(f, 0, 100);
+    // readyAt 450; the chain is open from 350.
+    for (const k of ['smash', 'throw', 'special'] as const) expect(trySkill(f, k, 'none', false, 400, T)).toBeNull();
+    expect(trySkill(f, 'jab', 'down', false, 400, T)).toBeNull();
+    expect(trySkill(f, 'jab', 'down', false, 450, T)?.id).toBe('lowKick');
+    expect(press(f, 'throw', 450)?.id).toBe('throw');
+  });
+
   it('ignores a move before readyAt; a whiff waits only the move time (no hitstop)', () => {
     const f = newFighter(0, T);
     jabAt(f, 0, 0);

@@ -3,18 +3,8 @@
 // attacker's room socket frames.
 import { expect, type Page } from '@playwright/test';
 import { ko } from '../../src/client/i18n/ko.ts';
-import { enter, move, newPage, state, test, withoutWebGL } from './helpers.ts';
+import { enter, move, newPage, state, swingsOf, test, withoutWebGL, type Swing } from './helpers.ts';
 
-type Swing = { peerId: string; move: string; at: number; readyAt: number; hits: { peerId: string; launch: { v: number[] } }[] };
-const swingsOf = (page: Page) => {
-  const got: Swing[] = [];
-  page.on('websocket', (ws) =>
-    ws.on('framereceived', ({ payload }) => {
-      if (typeof payload === 'string' && payload.startsWith('{"t":"swing"')) got.push(JSON.parse(payload));
-    }),
-  );
-  return got;
-};
 
 // One input → my next swing. Waits out readyAt and the chain window (jabChainMs) so the next input starts a new chain.
 async function swingOf(page: Page, list: Swing[], me: string, input: () => Promise<unknown>) {

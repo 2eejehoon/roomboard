@@ -150,13 +150,31 @@
 
 **Independent Test**: T018·T019 통과, quickstart 2.
 
-- [ ] T018 [P] [US2] `tests/core/brawl/fighter.test.ts`에 더함(FR-005): 연속기 다음 타는 앞 타 **타격 시각** + 350부터 400 안(마무리 jab3 뒤의 분기도 타격 정지 150을 기다리지 않음), 1타는 004처럼 타격 정지 뒤부터,
+- [x] T018 [P] [US2] `tests/core/brawl/fighter.test.ts`에 더함(FR-005): 연속기 다음 타는 앞 타 **타격 시각** + 350부터 400 안(마무리 jab3 뒤의 분기도 타격 정지 150을 기다리지 않음), 1타는 004처럼 타격 정지 뒤부터,
   늦으면 1타, 분기 뒤 약은 새 jab1, 다시 쓰기 시간은 계열과 상관없이 하나(`readyAt`: 잽 뒤 강·잡기·필살도 기다림, 연속기 다음 타·캔슬만 예외). 실패 확인.
-- [ ] T019 [P] [US2] `tests/client/brawl-store.test.ts`에 더함(FR-023): `hits[].real` ≥ 2면 "real HIT", `at + stunMs`까지 다음 타가 없으면 `lingerMs` 뒤 지움, 넉아웃이면 바로 지움, 2D 글 기록에 한 줄. 실패 확인.
-- [ ] T020 [US2] `fighter.ts`(chain), `src/client/brawl/store.ts`·`looks.ts`(`comboHit`), 3D 머리 위 "N HIT", 2D 글 기록, i18n. T018·T019 통과.
+  → 서버 쪽은 T014에서 이미 구현돼 `fighter.test.ts`에 대부분 있다(T013 실패 확인). 빠진 경우 두 개만 더했다: 2타 다음 분기(위·아래 + 약), 이음 간격 안의 강·잡기·필살·낮은 발차기는 `readyAt`을 기다림.
+    지금 코드에서 바로 통과한다. 검사가 실패할 수 있는지는 `chained`를 `step > 0`으로 바꿔 확인했다(2개 실패).
+- [x] T019 [P] [US2] `tests/client/brawl-store.test.ts`에 더함(FR-023): `hits[].real` ≥ 2면 "real HIT", `at + stunMs`까지 다음 타가 없으면 `lingerMs` 뒤 지움, 넉아웃이면 바로 지움, 2D 글 기록에 한 줄. 실패 확인.
+  → 실패 확인: `comboShown`·`LOOKS.comboHit`·`brawl.chain`이 없고, 글 기록에 `real`이 없음(새 검사 6개). 막은 타격(`real` 0)은 "N HIT"를 바꾸지 않는다(창을 바꾸지 않음).
+    화면 쪽 연속기 보내기(FR-005)도 `brawl-input.test.ts`에 먼저 더해 실패를 확인했다: 잽2 뒤 잽이 1350(타격 시각 + 350) 대신 1500(`readyAt`, 타격 정지 포함)에 나감.
+    3D 앞·뒤(`moveInput`)도 먼저 더해 실패 확인(함수 없음).
+- [x] T020 [US2] `fighter.ts`(chain), `src/client/brawl/store.ts`·`looks.ts`(`comboHit`), 3D 머리 위 "N HIT", 2D 글 기록, i18n. T018·T019 통과.
   PR #122 리뷰 제안(넘겨받음): 3D의 앞·뒤는 지금 몸의 속도(`h.currLinVel`)로 정해 W와 J를 같은 프레임에 누르거나 내 타격 정지 중(속도 0)이면 `none`이 된다.
   분기(앞 + 약 → push)가 이 때문에 빗나가므로, 키·조이스틱 입력을 카메라 방향으로 바꾼 벡터로 정하게 고치고 T021의 분기 E2E로 확인한다(휴대폰 `touchRef.side`도 같은 함수).
-- [ ] T021 [US2] `tests/e2e/us2-combo-chain.spec.ts`(브라우저 2개, US2 시나리오 1·2): 0% 상대에게 4타 → 맞은 쪽 화면에 "4 HIT", 분기 방향마다 `swing.move`. 실패 확인 뒤 통과.
+  → `fighter.ts`는 바꿀 것이 없어 분기 판정(`chainsOn`)만 `moves.ts`로 옮겨 화면과 같이 쓴다. 화면은 내 swing의 `step`·`at`(`brawl.chain`)을 기억하고, 연속기 다음 타·분기는
+    `at + cooldownMs`부터 보낸다(그 밖은 `readyAt`). "N HIT"는 맞은 사람마다 `combo { real, until = at + stunMs + lingerMs }`이고 화면이 매 프레임 읽는다(3D `ComboLabel`, 머리 위 % 위).
+    2D는 맞은 줄에 "N HIT"를 붙인다(`brawl.log.combo`, 줄을 늘리지 않음). `lingerMs` 800과 글자색은 data-model 초기값에 적었다.
+    3D 앞·뒤는 `moveInput`(키 또는 조이스틱 × 카메라 앞 방향)과 내 몸의 방향으로 정한다. PC 키와 휴대폰 `touchRef.side`가 같은 `dirOf`를 쓴다.
+    T021에서 찾아 고친 것: 3D 화면이 두 프레임 사이에 떼고 다시 누른 키를 놓쳤다(앞 프레임에서 누른 채로 보였으면 변화가 없음). 지난 프레임 뒤 눌린 키(`taps`)는 누른 채였어도
+    새 누름으로 센다(방어·강은 떼고 다시 누름). 60fps에서는 16ms 안의 두 번 누름이지만 느린 휴대폰·CI의 소프트웨어 3D에서는 연타가 사라진다(#127과 같은 계열).
+- [x] T021 [US2] `tests/e2e/us2-combo-chain.spec.ts`(브라우저 2개, US2 시나리오 1·2): 0% 상대에게 4타 → 맞은 쪽 화면에 "4 HIT", 분기 방향마다 `swing.move`. 실패 확인 뒤 통과.
+  → PC 3D(키)가 J J + W·Q·C + J로 push·rise·lowSweep(빗맞음도 연속기가 이어짐), 2D가 3D 상대(0%) 앞 1m에서 잽 3번 + 앞 + 잽 → `real` 1·2·3·4, 맞은 3D 화면에 "4 HIT", 2D 글 기록에 "4 HIT".
+    바쁜 3D 화면에서는 Playwright 이벤트와 페이지 타이머가 수백 ms 늦어, 테스트가 누르는 시점을 정하면 매번 늦는다. 그래서 페이지 안에서 앞 `skill` 프레임이 나가는 즉시 다음 키를 누르고
+    (플레이어가 앞서 누르는 것과 같음) 화면이 `at + 350`까지 들고 있게 한다. 4타는 각 타가 앞 타의 경직(600·540·486) 안이어야 해서 가벼운 2D 화면이 친다. 휴대폰 프로젝트는 건너뜀(같은 `moveInput`, 단위 테스트).
+    실패 확인: 화면 변경 없이(`src` 되돌림) 첫 연속기에서 둘째 잽이 사라짐(프레임 사이 다시 누름). 3D 앞·뒤만 옛 방식(몸의 속도)으로 돌리면 이 환경에서는 통과한다:
+    ecctrl이 같은 프레임에 W의 힘을 먼저 줘서 속도가 생긴다. 옛 방식이 실제로 틀리는 경우는 내 타격 정지 중(Scene이 속도를 0으로 둠)이고, E2E로 그 짧은 틈을 맞추기 어려워 `moveInput` 단위 테스트가 본다.
+    통과: desktop 여러 번, 관련 E2E(us1-combo-moves·us1-brawl·us3-brawl-blocks·us2-brawl-feel·us5-brawl-steer-2d) 두 프로젝트 15개 통과.
+    CPU 6배 느리게: 분기와 1~4 수는 3회 모두 통과, 3D "4 HIT" 기록은 3회 중 2회 실패(맞는 3D 화면의 한 프레임이 표시 시간 약 1.2초에 가까움). 표시는 페이지 안에서 기록해 확인한다.
 
 ## Phase 5: User Story 3 — 띄우고 쫓아가 공중에서 친다 (P2)
 
