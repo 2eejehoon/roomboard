@@ -11,6 +11,7 @@ import { Euler, Object3D, type DirectionalLight, type Mesh } from 'three';
 import type { BrawlMessage } from '../../../core/brawl/brawl-session.ts';
 import { facingDir } from '../../../core/brawl/knockback.ts';
 import { inArena } from '../../../core/brawl/arena.ts';
+import { sceneryMesh, skyMesh } from './map/sky.ts';
 import type { Pose } from '../../../core/room-session.ts';
 import { THEMES, type Bounds, type Look, type RoomObject, type Vec3 } from '../../../core/themes.ts';
 import { t } from '../../i18n/t.ts';
@@ -105,8 +106,10 @@ export default memo(function Scene({ store, move, brawl }: { store: RoomStore; m
       <Canvas style={{ position: 'fixed', inset: 0, zIndex: -1, touchAction: 'none' }} camera={{ fov: 60 }} dpr={[1, 1.5]} shadows>
         <Suspense fallback={null}>
           <Lights look={look} area={shadowArea(bounds, armed ? ARENA : null)} />
-          <color attach="background" args={[look.sky]} />
-          {look.kind === 'outdoor' && <fog attach="fog" args={[look.sky, look.fog.near, look.fog.far]} />}
+          {/* 007 FR-011: in the arena its own sky; the room's sky stays while I watch a match from the room. */}
+          <color attach="background" args={[armed ? look.arena.horizon : look.sky]} />
+          {look.kind === 'outdoor' && <fog attach="fog" args={[armed ? look.arena.horizon : look.sky, look.fog.near, look.fog.far]} />}
+          <Sky look={look} visible={armed} />
           {/* Ecctrl pushes its float spring once per rendered frame, so physics steps once per frame too, at most 1/30 s:
               several fixed steps per frame bounce, and one long step blows the spring up. A slow device runs in slow motion. */}
           <Physics paused>
@@ -217,6 +220,18 @@ function Lights({ look, area }: { look: Look; area: Bounds }) {
         target={aim}
       />
     </>
+  );
+}
+
+// Kept mounted, so entering the arena compiles nothing new after the first time.
+function Sky({ look, visible }: { look: Look; visible: boolean }) {
+  const fogFar = look.kind === 'outdoor' ? look.fog.far : undefined;
+  const [sky, scenery] = useMemo(() => [skyMesh(look.arena), sceneryMesh(look.arena, fogFar)], [look.arena, fogFar]);
+  return (
+    <group visible={visible}>
+      <primitive object={sky} />
+      <primitive object={scenery} />
+    </group>
   );
 }
 

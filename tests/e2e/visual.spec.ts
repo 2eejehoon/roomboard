@@ -1,8 +1,11 @@
 import { expect, type Page } from '@playwright/test';
-import { THEME_IDS, THEMES } from '../../src/core/themes.ts';
+import { THEME_IDS, THEMES, type Vec3 } from '../../src/core/themes.ts';
 import { ko } from '../../src/client/i18n/ko.ts';
 import { TUNING } from '../../src/core/brawl/tuning.ts';
+import { cellOf, makeArena } from '../../src/core/brawl/arena.ts';
 import { brightness, enter, move, newPage, shot, state, test, themeRoom, withoutWebGL } from './helpers.ts';
+
+const ARENA = makeArena(TUNING);
 
 // 003 contracts/visual-baseline.md: baseline screens in test-results/visual/ for the operator, plus the checks a machine can make.
 // No pixel comparison: software WebGL renders differ from machine to machine (research R6).
@@ -42,6 +45,18 @@ for (const themeId of THEME_IDS) {
     const view = await brightness(page, [0, 0, 1, 1]);
     console.log(`SC-002 ${themeId} ${isMobile ? 'phone' : 'desktop'}: head ${Math.round(head.mean)}, view ${Math.round(view.mean)}`);
     expect.soft(head.mean / view.mean, "my avatar's head brightness over the view's").toBeGreaterThanOrEqual(0.5);
+
+    // 007 US1-1 (SC-001, FR-011): in the arena, past the plate there is the theme's arena sky, not the room's plain sky colour.
+    const e = THEMES[themeId].arenaEntrance;
+    await move(page, [e[0] + 0.5, 0, e[2] + 0.5]);
+    await expect.poll(async () => (await state(page)).you!.p[0], { timeout: 15_000 }).toBeGreaterThan(20);
+    await page.waitForTimeout(2000);
+    await shot(page, `arena-${themeId}`, isMobile);
+    const { sky, arena } = THEMES[themeId].look;
+    const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+    const band = [0, 0.25, 1, 0.12] as [number, number, number, number];
+    expect.soft((await brightness(page, band, rgb(sky))).same, "share of the room's plain sky colour above the arena plate").toBeLessThan(0.2);
+    expect.soft((await brightness(page, band, rgb(arena.horizon))).same, 'share of one plain horizon colour above the arena plate').toBeLessThan(0.5);
   });
 }
 
@@ -55,10 +70,11 @@ test('blocks: every kind and stage, in colour and in grey', async ({ browser, is
   const e = THEMES[THEME_IDS[0]].arenaEntrance;
   await move(page, [e[0] + 0.5, 0, e[2] + 0.5]);
   await expect.poll(async () => (await state(page)).you!.p[0], { timeout: 15_000 }).toBeGreaterThan(20);
-  // The camera looks toward -z from behind me: a row 6 m ahead, one cell up, shows above my avatar's head.
-  const [x, , z] = (await state(page)).you!.p.map(Math.floor);
+  // I start on start cell [4, 1, 4] and the camera looks toward -z from behind me: the row on the arena's far row (z 0), one cell
+  // up, shows above my avatar's head and stays over the plate (PR #129 review: z − 6 was outside the arena).
+  const [x] = cellOf(ARENA, (await state(page)).you!.p as Vec3);
   const row: [number[], string, number][] = [['dirt', 1], ...[4, 3, 2, 1].map((hp) => ['stone', hp])].map(([kind, hp], i) => [
-    [x! - TUNING.arena.origin[0] - 2 + i, 2, z! - 6],
+    [x - 2 + i, 2, 0],
     kind as string,
     hp as number,
   ]);

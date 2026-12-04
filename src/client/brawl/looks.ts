@@ -7,6 +7,8 @@ export const LOOKS = {
     dirt: { color: '#8b5e3c', shape: 'round', tile: 0, stages: 1 },
     stone: { color: '#9a9ea6', shape: 'chamfer', tile: 1, stages: 4 },
   },
+  // 007 FR-010: the island under the arena plate (map/island.ts): grass on the rim, earth, rock below; seed for its shape.
+  island: { grass: '#6fae4f', earth: '#8a6142', rock: '#7d7a78', seed: 11 },
   arena: { boundary: '#f2c14e', exit: '#3fb68b', entrance: '#4a90d9' },
   flight: { catchUpMs: 150 },
   swing: { color: '#fff4c2', size: 0.25, durationMs: 120 },

@@ -3,6 +3,7 @@ import { THEME_IDS, THEMES } from '../../src/core/themes.ts';
 import { LOOKS } from '../../src/client/brawl/looks.ts';
 import { makeArena } from '../../src/core/brawl/arena.ts';
 import { TUNING } from '../../src/core/brawl/tuning.ts';
+import { blockGeometry } from '../../src/client/room/room3d/map/blocks.ts';
 import { BUDGET } from '../bench/perf-scene/budget.ts';
 import { probe, sample, type Stats } from '../bench/perf-scene/probe.ts';
 import { enter, move, newPage, state, test, themeRoom } from './helpers.ts';
@@ -19,6 +20,8 @@ const KINDS = Object.keys(LOOKS.blocks).length;
 const BASE = makeArena(TUNING).defaultBlocks.length; // the default arena's floor
 // My own avatar, the character share (005's budget): its draws are not the map's. Today's model draws 2.
 const AVATAR_DRAWS = 2;
+// The default floor is stone (makeArena): its triangles are the blocks' share of the arena view.
+const FLOOR_TRIS = BASE * (blockGeometry(LOOKS.blocks.stone.shape).index!.count / 3);
 
 test('007 scene budget per view', async ({ browser }) => {
   test.setTimeout(240_000);
@@ -46,6 +49,8 @@ test('007 scene budget per view', async ({ browser }) => {
     const arena = (views[`${themeId} arena`] = await sample(page, 2000));
     // In the arena the room draws nothing (its shadows included): blocks ≤ one draw a kind, island and sky ≤ 15, plus my avatar.
     check(`${themeId} arena`, 'main draws', arena.mainDraws, KINDS + BUDGET.arena.islandDraws + AVATAR_DRAWS);
+    // Island and sky ≤ 15k (FR-010·011): what is not the floor's blocks; my avatar stays in it, so this is stricter than the row.
+    check(`${themeId} arena`, 'island, sky (and my avatar) triangles', arena.mainTris - FLOOR_TRIS, BUDGET.arenaTris.islandTris);
     check(`${themeId} arena`, 'shadow draws over main', arena.shadowDraws, arena.mainDraws);
     check(`${themeId} arena`, 'shadow triangles over main', arena.shadowTris, arena.mainTris);
     check(`${themeId} arena`, 'texture MB', arena.textureMB, BUDGET.textures.gpuMB);
