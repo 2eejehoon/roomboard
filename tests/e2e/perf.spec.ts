@@ -1,10 +1,14 @@
-import { expect } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { createServer, request, type Server } from 'node:http';
 import { connect } from 'node:net';
 import { gzipSync } from 'node:zlib';
 import { ko } from '../../src/client/i18n/ko.ts';
+import { THEMES } from '../../src/core/themes.ts';
+import { makeArena } from '../../src/core/brawl/arena.ts';
+import { TUNING } from '../../src/core/brawl/tuning.ts';
+import { probe, sample } from '../bench/perf-scene/probe.ts';
 import { newPage, test } from './helpers.ts';
 
 // T096, SC-001: a phone on ordinary 4G (Chrome DevTools' Fast 4G preset, precedent 2026-11-09-perf-4g) gets from the list
@@ -78,6 +82,16 @@ test('SC-001: list → room → first move within 10 s on 4G; the first 3D asset
     page.on('websocket', (ws) => ws.on('framesent', (f) => typeof f.payload === 'string' && f.payload.includes('"t":"move"') && resolve(Date.now()))),
   );
 
+  await page.addInitScript(probe);
+  await page.addInitScript(() => {
+    const WS = window.WebSocket;
+    window.WebSocket = class extends WS {
+      constructor(url: string | URL, protocols?: string | string[]) {
+        super(url, protocols);
+        (window as unknown as { __ws: WebSocket }).__ws = this;
+      }
+    };
+  });
   const started = Date.now();
   await page.goto(PREVIEW);
   await page.locator('main a[href^="/rooms/"]').first().click();
@@ -101,8 +115,45 @@ test('SC-001: list → room → first move within 10 s on 4G; the first 3D asset
   await dragging;
   await page.waitForLoadState('networkidle');
   console.log(`SC-001: first move after ${elapsed} ms; first 3D assets ${assetBytes} bytes`);
+  const arena = await enterArena(page);
+  console.log(`007 arena entry: the arena drawn ${arena} ms after stepping on the entrance`);
+  expect(arena, '007 spec "경기장 입장": from the entrance to the island drawn, ms').toBeLessThanOrEqual(3000);
   expect(elapsed).toBeLessThanOrEqual(10_000);
   expect(assetBytes).toBeGreaterThan(0);
   // 003 research R1: without the HDRI (1.6~1.8 MB a theme) the first 3D assets fit well under 3 MB; the plan limit stays 5 MB.
   expect(assetBytes).toBeLessThanOrEqual(3 * 1024 * 1024);
 });
+
+// 007 spec "경기장 입장", T023: a production build has no test hook, so the page's own socket walks to the seed room's entrance
+// cell in 1 m steps at 5 m/s (under the server's 8 m/s check), as walking there would, and the probe watches the main pass until
+// a draw carries the arena floor's blocks (the island is in the same group, drawn in the same frame). Returns the ms from the
+// step onto the entrance.
+async function enterArena(page: Page): Promise<number> {
+  const [ex, , ez] = THEMES.cafe.arenaEntrance;
+  const floor = makeArena(TUNING).defaultBlocks.length;
+  type W = { __ws: WebSocket };
+  const walk = (p: number[]) => page.evaluate((p) => (window as unknown as W).__ws.send(JSON.stringify({ t: 'move', p, r: 0, a: 'walk' })), p);
+  // Where I am after the joystick: the server answers a move outside the room and the arena with a correction to my place.
+  const corrected = page.evaluate(
+    () =>
+      new Promise<number[]>((resolve) =>
+        (window as unknown as W).__ws.addEventListener('message', (e) => {
+          const m = JSON.parse(String(e.data)) as { t: string; p: number[] };
+          if (m.t === 'correction') resolve(m.p);
+        }),
+      ),
+  );
+  await walk([-100, 0, -100]);
+  const [x0, , z0] = await corrected;
+  const goal = [ex + 0.5, 0, ez + 0.5];
+  const steps = Math.ceil(Math.hypot(goal[0]! - x0!, goal[2]! - z0!)) + 1;
+  for (let i = 1; i < steps; i++) {
+    await page.waitForTimeout(200);
+    await walk([x0! + ((goal[0]! - x0!) * i) / steps, 0, z0! + ((goal[2]! - z0!) * i) / steps]);
+  }
+  await page.waitForTimeout(200);
+  const started = Date.now();
+  await walk(goal);
+  await expect.poll(async () => (await sample(page, 100)).mainInstances, { timeout: 10_000, intervals: [0] }).toBeGreaterThanOrEqual(floor);
+  return Date.now() - started;
+}

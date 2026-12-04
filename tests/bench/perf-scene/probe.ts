@@ -3,18 +3,19 @@ import type { Page } from '@playwright/test';
 // 007 research R1: counts what each frame asks of the GPU from the page's own WebGL2 calls (no app hook, so a production
 // build measures the same way). Install with page.addInitScript(probe) before the page starts; read with sample(page, ms).
 // Draws to the default framebuffer are the main pass, to any other (the shadow map) the shadow pass. uploadBytes is the
-// largest single frame's buffer upload in the window.
-export type Stats = { mainDraws: number; shadowDraws: number; mainTris: number; shadowTris: number; uploadBytes: number; textures: number; textureMB: number; frameP50: number; frameP95: number; longTaskMs: number };
+// largest single frame's buffer upload in the window, mainInstances the most instances one main-pass draw had (007 T023: the arena
+// floor's 576 blocks show the arena is drawn).
+export type Stats = { mainInstances: number; mainDraws: number; shadowDraws: number; mainTris: number; shadowTris: number; uploadBytes: number; textures: number; textureMB: number; frameP50: number; frameP95: number; longTaskMs: number };
 type Probe = { __scene: { sample(ms: number): Promise<Stats> } };
 
 export function probe() {
   const gl = WebGL2RenderingContext.prototype;
   let offscreen = false;
-  const frame = { mainDraws: 0, shadowDraws: 0, mainTris: 0, shadowTris: 0, uploadBytes: 0 };
+  const frame = { mainInstances: 0, mainDraws: 0, shadowDraws: 0, mainTris: 0, shadowTris: 0, uploadBytes: 0 };
   const draw = (count: number, instances = 1) => {
     const tris = Math.floor(count / 3) * instances;
     if (offscreen) [frame.shadowDraws, frame.shadowTris] = [frame.shadowDraws + 1, frame.shadowTris + tris];
-    else [frame.mainDraws, frame.mainTris] = [frame.mainDraws + 1, frame.mainTris + tris];
+    else [frame.mainDraws, frame.mainTris, frame.mainInstances] = [frame.mainDraws + 1, frame.mainTris + tris, Math.max(frame.mainInstances, instances)];
   };
   const wrap = <K extends keyof WebGL2RenderingContext>(name: K, before: (...a: number[]) => void) => {
     const f = gl[name] as (...a: unknown[]) => unknown;
@@ -60,12 +61,13 @@ export function probe() {
         const end = performance.now() + ms;
         const tick = (at: number) => {
           frames.push({ ...frame, at });
-          Object.assign(frame, { mainDraws: 0, shadowDraws: 0, mainTris: 0, shadowTris: 0, uploadBytes: 0 });
+          Object.assign(frame, { mainInstances: 0, mainDraws: 0, shadowDraws: 0, mainTris: 0, shadowTris: 0, uploadBytes: 0 });
           if (at < end) return requestAnimationFrame(tick);
           const counted = frames.slice(1); // the first holds draws from before the window
           const median = (k: keyof typeof frame) => pct(counted.map((f) => f[k]), 0.5);
           const gaps = counted.map((f, i) => f.at - frames[i]!.at);
           resolve({
+            mainInstances: Math.max(0, ...counted.map((f) => f.mainInstances)),
             mainDraws: median('mainDraws'), shadowDraws: median('shadowDraws'), mainTris: median('mainTris'), shadowTris: median('shadowTris'),
             uploadBytes: Math.max(0, ...counted.map((f) => f.uploadBytes)),
             textures: textures.size, textureMB: +([...textures.values()].reduce((s, b) => s + b, 0) / 2 ** 20).toFixed(2),
