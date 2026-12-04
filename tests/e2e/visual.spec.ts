@@ -77,6 +77,10 @@ async function sc006(page: Page, isMobile: boolean, view: string) {
   await page.waitForTimeout(500);
   const plain = await brightness(page, body);
   await white(false);
+  await page.waitForTimeout(500);
+  // The theme reading before and after the white one, averaged: the idle animation moves the body between shots.
+  const after = await brightness(page, body);
+  lit.rgb = lit.rgb.map((v, i) => (v + after.rgb[i]!) / 2);
   const linear = (c: number[]) => c.map((v) => toLinear(v / 255)) as RGB;
   const dE = ciede2000(lab(linear(lit.rgb)), lab(linear(plain.rgb)));
   const y = (c: number[]) => luminance(linear(c));
