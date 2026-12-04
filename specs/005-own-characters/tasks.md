@@ -111,11 +111,16 @@
 
 **Independent Test**: 테스트 훅으로 기술마다 동작 이름·단계를 읽고, 기술 7종 활성 자세 기준 화면을 운영자가 판정(SC-006).
 
-- [ ] T011 [US2] `generate.py` 동작 추가(style-guide "동작 느낌": 몸통 비틀기 + 반대 손 가드, 첫 프레임이 활성). 이름은 pose.ts `CLIPS`와 같게:
+- [X] T011 [US2] `generate.py` 동작 추가(style-guide "동작 느낌": 몸통 비틀기 + 반대 손 가드, 첫 프레임이 활성). 이름은 pose.ts `CLIPS`와 같게:
   `pose.ts` `CLIPS` 43개 중 v2에 없는 것: 이동 Crouch·JumpUp·Air·Land·AirJump·Recover / 004 공격 Jab1·Jab2·Jab3(3타가 가장 큼, v2 Jab은 Jab1로)·SmashCharge·Smash·Throw / 방어 Guard·CrouchGuard·Roll·Sidestep /
   맞기 HurtLight·HurtHeavy(v2 Hurt)·AirHurt·Fly·Bounce·Tech·KO·GetUp / 건설 Place / 006 LowKick·AirJab·Push·Rise·LowSweep·Launcher·Sweep·AirSmash·AirLauncher·Spike·Dash·Quake·GuardPush·Burst. v2의 Jump는 JumpUp·Air·Land로 나눈다.
   공격 클립은 active 키 → recover 키 두 구간만(길이는 런타임에 늘림), 키를 넣은 채널만 내보내 `characters.glb` 전체 ≤ 0.55MB(FR-020). `tests/scripts/character-clips.test.ts`: `characters.glb`의 동작 이름 집합 = `CLIPS`. 실패 확인.
   기술마다 활성 자세를 한 장씩 찍어 보고 품질을 맞춘다(관절 꺾임·손 관통 없음).
+  - 결과(2026-12-04): 동작 43개(`CLIPS`와 같음), `characters.glb` 0.334MB(예산 0.55MB). 공격은 `attack()`(1프레임 활성 → 짧은 후속 → 경기장 자세), 조정표가 진행을 정하는 것은 `windup()`·`once()`.
+    - 내보내기가 클립 안에서 일정한 채널을 지워서, 그 뼈가 three에서 다른 클립의 자세에 남았다(앉기·경기장 자세의 다리가 곧음. main의 v2 파일도 그랬다).
+      `keep_anim_armature`로 모든 채널을 남긴 뒤 회전과 골반 이동 외 채널을 JSON에서 지우고 `gltf-transform prune` → meshopt(0.61MB → 0.33MB).
+      `tests/scripts/character-clips.test.ts`가 클립 이름 = `CLIPS`, 모든 클립이 21개 뼈를 다 돌리는지 본다(지금 main 파일에서 실패를 확인).
+    - 활성 자세를 미리보기로 찍어 봄: 잽 1·2·3·강펀치·던지기·낮은 발차기·밀기·구르기·움찔·날아가기(뒤로 한 바퀴)는 읽힌다. 강펀치 모으기는 당기는 느낌이 약해 T014 기준 화면에서 운영자에게 같이 보인다.
 - [ ] T012 [US2] `src/client/brawl/store.ts`: `stance` 메시지를 받아 참가자별 자세 시각을 둔다.
   서버는 다시 서기·경기장 초기화·다시 들어오기(`newFighter`)와 넉아웃 중 입력 무시로 `guard_off` 없이 방어를 끈다(PR #132 리뷰): store는 `respawned`·`arena_reset`·경기장을 나갈 때 그 사람의 stance를 지우고,
   `poseOf`는 마지막 넉아웃보다 오래된 stance를 무시한다. `contracts/websocket.md` `stance`에도 적는다. 둘 다 테스트 먼저. 마지막 `swing`·맞음·`landed.end`·넉아웃·다시 서기를 참가자별로 pose 입력으로 모은다. `tests/client/brawl-store.test.ts`에 더함 먼저. 실패 확인.

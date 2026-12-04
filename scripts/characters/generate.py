@@ -494,6 +494,7 @@ for o in hairs.values():  # parts merge with the body at runtime, so they carry 
 # ---------------------------------------------------------------- export: one file, every part on one skin, then the clips
 # One file because meshopt bakes each file's position quantization into its skin; parts from different files would not line up.
 # Clips keep only the channels that are keyed (every bone's rotation, the hips' location): sampling all of them tripled the JSON.
+# Keep constant channels (keep_anim_armature): without them a bone that holds still in a clip keeps another clip's pose in three (a crouch with straight legs).
 os.makedirs(OUTDIR, exist_ok=True)
 def export(path, objs, animations=False):
     bpy.ops.object.select_all(action='DESELECT')
@@ -501,7 +502,7 @@ def export(path, objs, animations=False):
     bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', use_selection=True, export_animations=animations, export_animation_mode='NLA_TRACKS',
                               export_texcoords=False, export_vertex_color='ACTIVE', export_yup=True, export_skins=True, export_morph=True,
                               export_morph_normal=False, export_materials='NONE', export_force_sampling=False, export_optimize_animation_size=True,
-                              export_anim_single_armature=True, export_optimize_animation_keep_anim_armature=False,
+                              export_anim_single_armature=True, export_optimize_animation_keep_anim_armature=True,
                               export_def_bones=False)
 body.name = 'body'
 for i, o in enumerate(hairs.values()): o.name = f'hair-{i}'
@@ -588,7 +589,11 @@ j_launch = P(spine=(-8, 0, 0), head=(-6, 0, 0), thigh_L=(5, 0, 0), shin_L=(5, 0,
              upperarm_L=AIM(0.35, -0.3, 0.9), upperarm_R=AIM(-0.35, -0.3, 0.9), forearm_L=(-10, 0, 0), forearm_R=(-10, 0, 0))
 j_tuck = P(spine=(6, 0, 0), thigh_L=(-70, 0, 0), shin_L=(100, 0, 0), thigh_R=(-35, 0, 0), shin_R=(70, 0, 0),
            upperarm_L=AIM(0.8, -0.2, 0.3), upperarm_R=AIM(-0.8, -0.2, 0.3), forearm_L=(-40, 0, 0), forearm_R=(-40, 0, 0))
-clip('Jump', [(1, j_crouch, -0.12), (5, j_launch, 0.0), (11, j_tuck, 0.0), (22, j_tuck, 0.0), (27, j_crouch, -0.1), (33, P(), 0)])
+# 005 FR-013 jump: take-off 0.1 s (JumpUp), the air loop (Air), landing 0.15 s (Land); the clips play by pose.ts progress
+j_tuck2 = dict(j_tuck); j_tuck2['spine'] = (9, 0, 0); j_tuck2['thigh.R'] = (-42, 0, 0)
+clip('JumpUp', [(1, j_crouch, -0.12), (4, j_launch, 0.0)])
+clip('Air', [(1, j_tuck, 0.0), (15, j_tuck2, 0.01), (30, j_tuck, 0.0)])
+clip('Land', [(1, j_crouch, -0.1), (5, P(), 0)])
 # Guard stance (arena idle): side-on, fists up
 stance = P(hips=(0, 0, 18), chest=(4, 0, 12), spine=(6, 0, 0), head=(-6, 0, -22),
            thigh_L=(-24, 0, -8), shin_L=(26, 0, 0), thigh_R=(16, 0, 10), shin_R=(30, 0, 0), foot_R=(-10, 0, 0),
@@ -599,12 +604,115 @@ clip('Stance', [(1, stance, -0.04), (20, stance2, -0.055), (40, stance, -0.04)])
 jab = dict(stance); jab.update({'hips': (0, 0, 28), 'chest': (8, 0, 34), 'spine': (10, 0, 0), 'head': (-4, 0, -30),
                                 'upperarm.R': AIM(0.05, -1.0, 0.08), 'forearm.R': AIM(0.03, -1.0, 0.1), 'hand.R': AIM(0.0, -1.0, 0.12),
                                 'upperarm.L': AIM(0.3, -0.35, -0.88), 'forearm.L': AIM(-0.1, -0.45, 0.9)})
-jab_follow = dict(jab); jab_follow['chest'] = (10, 0, 38); jab_follow['upperarm.R'] = AIM(0.08, -1.0, 0.0)
-clip('Jab', [(1, jab, -0.05), (4, jab_follow, -0.05), (7, jab, -0.05), (12, stance, -0.04), (16, stance, -0.04)])
+def S(**kw):  # the arena stance with some bones changed (names as in P: upperarm_R -> upperarm.R)
+    out = dict(stance)
+    for k, v in kw.items(): out[k.replace('_', '.')] = v
+    return out
+def follow(pose, **kw):  # the same pose, carried a little further (the held active frames)
+    out = dict(pose)
+    for k, v in kw.items(): out[k.replace('_', '.')] = v
+    return out
+def attack(name, act, lift=-0.05, after=None, end=12):
+    # active on frame 1 (research R6), a short follow-through, then back to the stance; pose.ts stretches the recovery to readyAt
+    clip(name, [(1, act, lift), (3, after or act, lift), (end, stance, -0.04)])
+def windup(name, pose, lift=-0.05, end=8):  # stance -> pose; pose.ts sets the progress (charge held, guard coming up)
+    clip(name, [(1, stance, -0.04), (end, pose, lift)])
+def once(name, keys):  # a one-shot whose progress pose.ts sets from a tuning length
+    clip(name, keys)
+
+GUARD_ARMS = dict(upperarm_L=AIM(0.3, -0.75, -0.3), forearm_L=AIM(-0.35, -0.25, 0.9), upperarm_R=AIM(-0.3, -0.75, -0.3), forearm_R=AIM(0.35, -0.25, 0.9))
+crouch = P(spine=(22, 0, 0), head=(-16, 0, 0), thigh_L=(-62, 0, -6), shin_L=(112, 0, 0), foot_L=(-42, 0, 0), thigh_R=(-58, 0, 6), shin_R=(108, 0, 0), foot_R=(-40, 0, 0),
+           upperarm_L=AIM(0.25, -0.5, -0.8), forearm_L=AIM(-0.05, -0.6, 0.8), upperarm_R=AIM(-0.25, -0.5, -0.8), forearm_R=AIM(0.05, -0.6, 0.8))
+crouch2 = follow(crouch, spine=(24, 0, 0))
+clip('Crouch', [(1, crouch, -0.16), (30, crouch2, -0.17), (60, crouch, -0.16)])
+windup('CrouchGuard', follow(crouch, **GUARD_ARMS, head=(-4, 0, 0)), -0.16, 4)
+windup('Guard', S(spine=(14, 0, 0), head=(8, 0, -12), **GUARD_ARMS), -0.06, 4)
+
+# 004 attacks. Jab 1 right straight, 2 left straight, 3 the biggest: a step and a full turn behind the right hand
+jab2 = S(hips=(0, 0, 4), chest=(6, 0, -14), spine=(10, 0, 0), head=(-4, 0, -10),
+         upperarm_L=AIM(0.0, -1.0, 0.1), forearm_L=AIM(-0.02, -1.0, 0.12), hand_L=AIM(0.0, -1.0, 0.14), upperarm_R=AIM(-0.3, -0.4, -0.86), forearm_R=AIM(0.1, -0.45, 0.9))
+jab3 = S(hips=(0, 0, 42), chest=(14, 0, 46), spine=(16, 0, 0), head=(-6, 0, -38), thigh_L=(-44, 0, -6), shin_L=(30, 0, 0), thigh_R=(28, 0, 10), shin_R=(16, 0, 0),
+         upperarm_R=AIM(0.02, -1.0, 0.16), forearm_R=AIM(0.0, -1.0, 0.18), hand_R=AIM(0.0, -1.0, 0.2), upperarm_L=AIM(0.4, -0.2, -0.9), forearm_L=AIM(-0.2, -0.3, 0.93))
+attack('Jab1', jab, after=follow(jab, chest=(10, 0, 38), upperarm_R=AIM(0.08, -1.0, 0.0)))
+attack('Jab2', jab2, after=follow(jab2, chest=(8, 0, -18)))
+attack('Jab3', jab3, -0.08, follow(jab3, chest=(16, 0, 52)), 14)
+# smash: the charge pulls the whole body back (deeper with the time held); the release lunges past the jab 3
+charge = S(hips=(0, 0, -6), chest=(-8, 0, -34), spine=(-6, 0, 0), head=(-8, 0, -6), thigh_R=(22, 0, 10), shin_R=(40, 0, 0), thigh_L=(-30, 0, -8), shin_L=(40, 0, 0),
+           upperarm_R=AIM(-0.45, 0.65, -0.25), forearm_R=AIM(0.1, -0.2, 0.95), upperarm_L=AIM(0.5, -0.6, -0.3), forearm_L=AIM(-0.3, -0.6, 0.6))
+smash = S(hips=(0, 0, 48), chest=(22, 0, 50), spine=(24, 0, 0), head=(-14, 0, -40), thigh_L=(-58, 0, -6), shin_L=(42, 0, 0), thigh_R=(34, 0, 10), shin_R=(10, 0, 0), foot_R=(20, 0, 0),
+          upperarm_R=AIM(0.0, -1.0, 0.05), forearm_R=AIM(0.0, -1.0, 0.06), hand_R=AIM(0.0, -1.0, 0.08), upperarm_L=AIM(0.5, 0.3, -0.8), forearm_L=AIM(0.0, 0.4, 0.9))
+windup('SmashCharge', charge, -0.09, 10)
+attack('Smash', smash, -0.11, follow(smash, chest=(24, 0, 56)), 16)
+# throw: both hands grab ahead, then the turn that throws
+grab = S(hips=(0, 0, 10), spine=(18, 0, 0), head=(-10, 0, -8), upperarm_L=AIM(0.25, -0.9, 0.2), forearm_L=AIM(-0.1, -1.0, 0.1), upperarm_R=AIM(-0.25, -0.9, 0.2), forearm_R=AIM(0.1, -1.0, 0.1))
+toss = S(hips=(0, 0, 50), chest=(0, 0, 55), spine=(10, 0, 0), head=(0, 0, -30), upperarm_L=AIM(0.9, 0.2, 0.3), forearm_L=AIM(0.9, 0.3, 0.2), upperarm_R=AIM(-0.6, -0.7, 0.4), forearm_R=AIM(-0.5, -0.8, 0.3))
+once('Throw', [(1, grab, -0.06), (5, toss, -0.06), (14, stance, -0.04)])
+# roll: a forward tuck for the invulnerable time; sidestep: a quick lean and back
+roll = follow(crouch, spine=(70, 0, 0), head=(30, 0, 0), upperarm_L=AIM(0.3, -0.4, -0.85), upperarm_R=AIM(-0.3, -0.4, -0.85))
+once('Roll', [(1, stance, -0.04), (3, roll, -0.3), (8, follow(roll, spine=(85, 0, 0)), -0.36), (12, stance, -0.04)])
+once('Sidestep', [(1, stance, -0.04), (3, S(spine=(6, 14, 0), thigh_L=(-24, -12, -8), thigh_R=(16, 10, 10)), -0.08), (6, stance, -0.04)])
 # Hurt: snapped back by the hit, then recover
 hurt = P(spine=(-18, 0, 6), chest=(-12, 0, 0), head=(-25, 0, 10), thigh_L=(-10, 0, 0), shin_L=(20, 0, 0),
          upperarm_L=AIM(0.8, 0.2, 0.2), upperarm_R=AIM(-0.7, 0.3, 0.3), forearm_L=(-30, 0, 0), forearm_R=(-40, 0, 0))
-clip('Hurt', [(1, hurt, -0.02), (5, hurt, -0.03), (12, stance, -0.04)])
+once('HurtHeavy', [(1, hurt, -0.02), (5, hurt, -0.03), (12, stance, -0.04)])
+hurt_l = S(spine=(-8, 0, 4), chest=(-6, 0, 6), head=(-14, 0, -12))
+once('HurtLight', [(1, hurt_l, -0.05), (6, stance, -0.04)])
+air_hurt = follow(j_tuck, spine=(-22, 0, 0), head=(-26, 0, 8), upperarm_L=AIM(0.8, 0.3, 0.4), upperarm_R=AIM(-0.8, 0.3, 0.4))
+once('AirHurt', [(1, air_hurt, 0.0), (8, j_tuck, 0.0)])
+# flying (FR-013 "몸이 뒤집힌다"): arched back, tumbling one backward turn a loop around the hips
+fly = P(spine=(-28, 0, 10), chest=(-14, 0, 0), head=(-28, 0, 0), upperarm_L=AIM(0.75, 0.3, 0.55), upperarm_R=AIM(-0.75, 0.3, 0.55),
+        forearm_L=(-20, 0, 0), forearm_R=(-30, 0, 0), thigh_L=(18, 0, 0), shin_L=(40, 0, 0), thigh_R=(-30, 0, 0), shin_R=(64, 0, 0))
+clip('Fly', [(f, follow(fly, hips=(-120 * i, 0, 0)), 0.0) for i, f in enumerate((1, 9, 17, 25))])
+bounce = P(spine=(26, 0, 0), head=(20, 0, 0), upperarm_L=AIM(0.9, 0.0, -0.3), upperarm_R=AIM(-0.9, 0.0, -0.3), thigh_L=(-40, 0, 0), shin_L=(60, 0, 0), thigh_R=(-30, 0, 0), shin_R=(50, 0, 0))
+once('Bounce', [(1, bounce, -0.1), (4, fly, 0.0)])
+tech = follow(crouch, spine=(10, 0, 0), upperarm_L=AIM(0.2, -0.8, 0.5), forearm_L=AIM(0.0, -0.9, 0.4), upperarm_R=AIM(-0.2, -0.8, 0.5), forearm_R=AIM(0.0, -0.9, 0.4))
+once('Tech', [(1, tech, -0.12), (9, stance, -0.04)])
+ko = follow(fly, upperarm_L=AIM(0.6, 0.0, 0.8), upperarm_R=AIM(-0.6, 0.0, 0.8))
+clip('KO', [(1, ko, 0.0), (8, follow(ko, upperarm_L=AIM(0.8, 0.0, 0.5), upperarm_R=AIM(-0.5, 0.0, 0.9), thigh_L=(-20, 0, 0)), 0.0), (16, ko, 0.0)])
+kneel = P(spine=(20, 0, 0), head=(-10, 0, 0), thigh_L=(-90, 0, 0), shin_L=(92, 0, 0), thigh_R=(10, 0, 0), shin_R=(104, 0, 0), foot_R=(30, 0, 0))
+once('GetUp', [(1, kneel, -0.26), (7, follow(kneel, thigh_R=(-20, 0, 0), shin_R=(60, 0, 0)), -0.14), (12, stance, -0.04)])
+place = S(spine=(30, 0, 0), head=(-12, 0, 0), upperarm_R=AIM(-0.05, -0.75, -0.65), forearm_R=AIM(0.0, -0.8, -0.55))
+once('Place', [(1, stance, -0.04), (4, place, -0.1), (8, stance, -0.04)])
+# 006 light moves
+low_kick = S(hips=(0, 0, 22), spine=(-4, 0, 0), thigh_R=(-62, 0, 6), shin_R=(8, 0, 0), foot_R=(24, 0, 0), thigh_L=(-6, 0, -8), shin_L=(22, 0, 0))
+attack('LowKick', low_kick, -0.06, follow(low_kick, thigh_R=(-66, 0, 6)))
+air_jab = follow(j_tuck, upperarm_R=AIM(0.05, -1.0, 0.0), forearm_R=AIM(0.03, -1.0, 0.02), chest=(6, 0, 30), upperarm_L=AIM(0.4, -0.3, -0.85))
+once('AirJab', [(1, air_jab, 0.0), (3, air_jab, 0.0), (10, j_tuck, 0.0)])
+push = S(hips=(0, 0, 0), chest=(14, 0, 0), spine=(14, 0, 0), thigh_L=(-42, 0, -6), shin_L=(30, 0, 0), thigh_R=(26, 0, 6),
+         upperarm_L=AIM(0.15, -1.0, 0.12), forearm_L=AIM(0.1, -1.0, 0.15), upperarm_R=AIM(-0.15, -1.0, 0.12), forearm_R=AIM(-0.1, -1.0, 0.15))
+attack('Push', push, -0.07, follow(push, chest=(18, 0, 0)), 14)
+rise = S(hips=(0, 0, 30), chest=(-8, 0, 36), spine=(-10, 0, 0), head=(-20, 0, -20), thigh_R=(-14, 0, 6), shin_R=(10, 0, 0),
+         upperarm_R=AIM(-0.05, -0.45, 0.9), forearm_R=AIM(0.0, -0.2, 1.0), upperarm_L=AIM(0.4, -0.3, -0.85))
+attack('Rise', rise, 0.0, follow(rise, spine=(-14, 0, 0)), 14)
+low_sweep = follow(crouch, hips=(0, 0, 70), chest=(10, 0, 20), thigh_R=(-30, 0, 75), shin_R=(10, 0, 0), upperarm_L=AIM(0.7, -0.2, -0.65), upperarm_R=AIM(-0.7, -0.2, -0.65))
+attack('LowSweep', low_sweep, -0.2, follow(low_sweep, hips=(0, 0, 90)), 14)
+# 006 strong moves: bigger than the light ones, launchers up, the spike down
+launcher = follow(rise, spine=(-16, 0, 0), thigh_L=(10, 0, -8), shin_L=(6, 0, 0), foot_L=(30, 0, 0), upperarm_R=AIM(-0.02, -0.25, 1.0), forearm_R=AIM(0.0, -0.05, 1.0))
+attack('Launcher', launcher, 0.06, follow(launcher, head=(-30, 0, -20)), 16)
+sweep = follow(low_sweep, hips=(0, 0, 100), thigh_R=(-20, 0, 85), spine=(28, 0, 0))
+attack('Sweep', sweep, -0.22, follow(sweep, hips=(0, 0, 130)), 16)
+air_smash = follow(j_tuck, chest=(18, 0, 44), spine=(18, 0, 0), upperarm_R=AIM(0.0, -1.0, -0.15), forearm_R=AIM(0.0, -1.0, -0.15), thigh_L=(-20, 0, 0), shin_L=(30, 0, 0))
+once('AirSmash', [(1, air_smash, 0.0), (4, air_smash, 0.0), (14, j_tuck, 0.0)])
+air_launcher = follow(j_tuck, spine=(-24, 0, 0), head=(-20, 0, 0), thigh_R=(-150, 0, 0), shin_R=(10, 0, 0), upperarm_L=AIM(0.8, 0.3, -0.4), upperarm_R=AIM(-0.8, 0.3, -0.4))
+once('AirLauncher', [(1, air_launcher, 0.0), (4, air_launcher, 0.0), (14, j_tuck, 0.0)])
+spike = follow(j_tuck, spine=(36, 0, 0), head=(20, 0, 0), upperarm_L=AIM(0.1, -0.55, -0.83), forearm_L=AIM(0.05, -0.5, -0.86), upperarm_R=AIM(-0.1, -0.55, -0.83), forearm_R=AIM(-0.05, -0.5, -0.86))
+once('Spike', [(1, spike, 0.0), (4, spike, 0.0), (14, j_tuck, 0.0)])
+# 006 gauge moves
+dash = S(hips=(0, 0, 20), chest=(30, 0, 30), spine=(40, 0, 0), head=(-30, 0, -20), thigh_L=(-50, 0, -6), shin_L=(50, 0, 0), thigh_R=(44, 0, 6), shin_R=(30, 0, 0),
+         upperarm_R=AIM(0.0, -1.0, 0.0), forearm_R=AIM(0.0, -1.0, 0.0), upperarm_L=AIM(0.5, 0.6, -0.6))
+attack('Dash', dash, -0.12, follow(dash, chest=(32, 0, 34)), 16)
+quake = follow(crouch, spine=(44, 0, 0), head=(10, 0, 0), upperarm_L=AIM(0.15, -0.5, -0.85), forearm_L=AIM(0.0, -0.3, -0.95), upperarm_R=AIM(-0.15, -0.5, -0.85), forearm_R=AIM(0.0, -0.3, -0.95))
+attack('Quake', quake, -0.28, follow(quake, spine=(48, 0, 0)), 18)
+attack('GuardPush', follow(push, **{k.replace('_', '.'): v for k, v in GUARD_ARMS.items()}, spine=(18, 0, 0)), -0.07, push, 12)
+burst = P(spine=(-12, 0, 0), head=(-16, 0, 0), upperarm_L=AIM(1.0, 0.0, 0.35), forearm_L=AIM(1.0, 0.0, 0.4), upperarm_R=AIM(-1.0, 0.0, 0.35), forearm_R=AIM(-1.0, 0.0, 0.4),
+          thigh_L=(0, -22, 0), thigh_R=(0, 22, 0))
+attack('Burst', burst, 0.0, follow(burst, spine=(-16, 0, 0)), 14)
+# air jump and recovery: one-shots over pose.airJumpMs (a forward tuck; the recovery reaches up and climbs)
+air_tuck = follow(j_tuck, spine=(32, 0, 0), head=(14, 0, 0), thigh_L=(-92, 0, 0), shin_L=(122, 0, 0), thigh_R=(-80, 0, 0), shin_R=(118, 0, 0))
+once('AirJump', [(1, j_launch, 0.0), (5, air_tuck, 0.0), (12, j_tuck, 0.0)])
+rec = P(spine=(-10, 0, 0), head=(-16, 0, 0), upperarm_L=AIM(0.3, -0.2, 1.0), upperarm_R=AIM(-0.3, -0.2, 1.0), forearm_L=(-6, 0, 0), forearm_R=(-6, 0, 0),
+        thigh_L=(-44, 0, 0), shin_L=(64, 0, 0), thigh_R=(10, 0, 0), shin_R=(24, 0, 0))
+once('Recover', [(1, j_tuck, 0.0), (5, rec, 0.0), (12, follow(rec, thigh_L=(-20, 0, 0), thigh_R=(-30, 0, 0), shin_R=(70, 0, 0)), 0.0)])
 test = P(chest=(0, 0, 25), upperarm_L=(-90, 0, 0), forearm_L=(-90, 0, 0), upperarm_R=(0, 70, 0), forearm_R=(-90, 0, 0),
          thigh_L=(-90, 0, 0), shin_L=(90, 0, 0), thigh_R=(20, 0, 0), shin_R=(80, 0, 0))
 if os.environ.get('TEST_POSE'):  # rig check only (elbows and knees at 90 deg); never in a shipped file
@@ -613,7 +721,28 @@ if os.environ.get('TEST_POSE'):  # rig check only (elbows and knees at 90 deg); 
 scene.frame_start, scene.frame_end = 1, 80
 out = os.path.join(OUTDIR, 'characters-testpose.glb' if os.environ.get('TEST_POSE') else 'characters.glb')  # the rig check never overwrites the shipped file
 export(out, [body, arm] + list(hairs.values()), animations=True)
-subprocess.run(['npx', '-y', '@gltf-transform/cli@4.5.1', 'meshopt', '--quantization-volume', 'scene', out, out], check=True, stdout=subprocess.DEVNULL)
+def rotations_only(path):
+    # The exporter keeps every bone's translation and scale too (keep_anim_armature); the clips only turn bones and move the hips.
+    # Drop the rest from the JSON; prune then removes the data nothing points to.
+    import struct
+    data = open(path, 'rb').read()
+    jlen = struct.unpack_from('<I', data, 12)[0]
+    gltf = json.loads(data[20:20 + jlen]); rest = data[20 + jlen:]
+    names = [n.get('name') for n in gltf['nodes']]
+    for a in gltf['animations']:
+        keep = [c for c in a['channels'] if c['target']['path'] == 'rotation' or (c['target']['path'] == 'translation' and names[c['target']['node']] == 'hips')]
+        used = sorted({c['sampler'] for c in keep})
+        a['samplers'] = [a['samplers'][i] for i in used]
+        for c in keep: c['sampler'] = used.index(c['sampler'])
+        a['channels'] = keep
+    js = json.dumps(gltf, separators=(',', ':')).encode()
+    js += b' ' * (-len(js) % 4)
+    head = struct.pack('<III', 0x46546C67, 2, 12 + 8 + len(js) + len(rest)) + struct.pack('<II', len(js), 0x4E4F534A)
+    open(path, 'wb').write(head + js + rest)
+rotations_only(out)
+gt = ['npx', '-y', '@gltf-transform/cli@4.5.1']
+subprocess.run(gt + ['prune', out, out], check=True, stdout=subprocess.DEVNULL)
+subprocess.run(gt + ['meshopt', '--quantization-volume', 'scene', out, out], check=True, stdout=subprocess.DEVNULL)
 # budget self-check (the full check is check.mjs): one person's LOD0 triangles, the rig, the slot range
 assert tris['body'] + max(v for k, v in tris.items() if k.startswith('hair')) <= 10000, tris
 assert len(BONES) == 21, len(BONES)
