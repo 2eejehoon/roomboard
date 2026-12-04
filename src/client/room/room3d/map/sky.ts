@@ -17,7 +17,7 @@ function vertexColoured(parts: [BufferGeometry, (y: number) => Color, number[], 
   const pos: number[] = [];
   const col: number[] = [];
   for (const [g, colour, at, scale] of parts) {
-    const p = g.toNonIndexed().getAttribute('position');
+    const p = (g.index ? g.toNonIndexed() : g).getAttribute('position'); // polyhedra (the clouds) come non-indexed
     for (let i = 0; i < p.count; i++) {
       const v = [p.getX(i), p.getY(i), p.getZ(i)];
       pos.push(...v.map((x, k) => CENTRE[k]! + at[k]! + x * scale[k]!));
