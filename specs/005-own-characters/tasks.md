@@ -121,9 +121,11 @@
       `keep_anim_armature`로 모든 채널을 남긴 뒤 회전과 골반 이동 외 채널을 JSON에서 지우고 `gltf-transform prune` → meshopt(0.61MB → 0.33MB).
       `tests/scripts/character-clips.test.ts`가 클립 이름 = `CLIPS`, 모든 클립이 21개 뼈를 다 돌리는지 본다(지금 main 파일에서 실패를 확인).
     - 활성 자세를 미리보기로 찍어 봄: 잽 1·2·3·강펀치·던지기·낮은 발차기·밀기·구르기·움찔·날아가기(뒤로 한 바퀴)는 읽힌다. 강펀치 모으기는 당기는 느낌이 약해 T014 기준 화면에서 운영자에게 같이 보인다.
-- [ ] T012 [US2] `src/client/brawl/store.ts`: `stance` 메시지를 받아 참가자별 자세 시각을 둔다.
+- [X] T012 [US2] `src/client/brawl/store.ts`: `stance` 메시지를 받아 참가자별 자세 시각을 둔다.
   서버는 다시 서기·경기장 초기화·다시 들어오기(`newFighter`)와 넉아웃 중 입력 무시로 `guard_off` 없이 방어를 끈다(PR #132 리뷰): store는 `respawned`·`arena_reset`·경기장을 나갈 때 그 사람의 stance를 지우고,
   `poseOf`는 마지막 넉아웃보다 오래된 stance를 무시한다. `contracts/websocket.md` `stance`에도 적는다. 둘 다 테스트 먼저. 마지막 `swing`·맞음·`landed.end`·넉아웃·다시 서기를 참가자별로 pose 입력으로 모은다. `tests/client/brawl-store.test.ts`에 더함 먼저. 실패 확인.
+  - 결과(2026-12-04): `FighterView.acts`(swing·hit·launch·landed·ko·stance, `PoseInput`의 그 부분). launch는 서버 `Launch`의 t·cause·s, `block` 재계산은 원인을 바꾸지 않는다.
+    다시 서기는 넉아웃만 남기고(일어나기 동작), `arena_reset`은 stance를 지운다. 경기장 밖 stance와 넉아웃보다 오래된 stance는 `poseOf`가 무시한다. 테스트 먼저(4개 실패 확인).
 - [ ] T013 [US2] `Character.tsx`: 매 프레임 `poseOf` → 클립 바꾸기(blendMs, 맞는 동작은 바로), 공격·기술은 `action.time = 단계 진행률 × 구간 길이`로 직접 놓아 조정표 길이를 따른다(믹서 시간에 맡기지 않음). 공중 반복·날아가기 반복.
   내 아바타와 다른 참가자 모두 같은 경로. 개발 빌드 테스트 훅에 참가자별 `{clip, phase}`를 더한다(헌법 IV, `installTestHooks`).
 - [ ] T014 [US2] `tests/e2e/us2-character-moves.spec.ts`(브라우저 2개, 3D): 잽 1·2·3타, 강펀치 모으기·놓기, 던지기, 방어, 구르기, 맞기(움찔·날아가기)마다 양쪽 화면 훅에서 같은 `{clip, phase}`. 실패 확인 뒤 통과.

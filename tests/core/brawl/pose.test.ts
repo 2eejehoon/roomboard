@@ -98,6 +98,11 @@ describe('poseOf (005 FR-013~016, research R6)', () => {
     expect(at({ ...fell, launch: { at: 540, cause: 'recover', s: 10 } }, 5000).clip).toBe('Stance');
   });
 
+  it('a stance outside the arena or older than the last knock-out is ignored (PR #132 review)', () => {
+    expect(at({ arena: false, stance: { s: 'guard', at: 1000 } }, 2000).clip).toBe('Idle');
+    expect(at({ stance: { s: 'guard', at: 1000 }, ko: { at: 1500, respawnAt: 4500 } }, 5000).clip).toBe('Stance');
+  });
+
   it('priority (FR-015): knock-out > flying > flinch > tech > roll > attack > guard > jump > move', () => {
     const all: Partial<PoseInput> = {
       a: 'jump',

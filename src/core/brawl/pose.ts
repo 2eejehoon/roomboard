@@ -59,7 +59,8 @@ export function poseOf(i: PoseInput, now: number, t: Tuning): PoseOut {
   }
   if (i.landed?.end === 'tech' && within(i.landed.at, MS.techMs)) return own('Tech', 'once', (now - i.landed.at) / MS.techMs);
 
-  const stance = i.stance;
+  // the server turns guard off without a message on a knock-out, a respawn or an arena reset (PR #132 review); outside the arena there is none
+  const stance = i.arena && !(i.ko && i.stance && i.ko.at >= i.stance.at) ? i.stance : undefined;
   if (stance?.s === 'roll' && within(stance.at, t.roll.invulnMs)) return own('Roll', 'once', (now - stance.at) / t.roll.invulnMs);
 
   // attacks: a swing newer than the charge wins; a charge deepens with the time held (FR-013 강펀치)
