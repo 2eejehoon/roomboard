@@ -3,6 +3,7 @@ import { THEME_IDS, THEMES, type Vec3 } from '../../src/core/themes.ts';
 import { ko } from '../../src/client/i18n/ko.ts';
 import { TUNING } from '../../src/core/brawl/tuning.ts';
 import { cellOf, makeArena } from '../../src/core/brawl/arena.ts';
+import { ciede2000, lab, luminance, toLinear, type RGB } from '../core/colour.ts';
 import { brightness, enter, move, newPage, shot, state, test, themeRoom, withoutWebGL } from './helpers.ts';
 
 const ARENA = makeArena(TUNING);
@@ -45,6 +46,7 @@ for (const themeId of THEME_IDS) {
     const view = await brightness(page, [0, 0, 1, 1]);
     console.log(`SC-002 ${themeId} ${isMobile ? 'phone' : 'desktop'}: head ${Math.round(head.mean)}, view ${Math.round(view.mean)}`);
     expect.soft(head.mean / view.mean, "my avatar's head brightness over the view's").toBeGreaterThanOrEqual(0.5);
+    await sc006(page, isMobile, `${themeId} spawn`);
 
     // 007 US1-1 (SC-001, FR-011): in the arena, past the plate there is the theme's arena sky, not the room's plain sky colour.
     const e = THEMES[themeId].arenaEntrance;
@@ -57,8 +59,39 @@ for (const themeId of THEME_IDS) {
     const band = [0, 0.25, 1, 0.12] as [number, number, number, number];
     expect.soft((await brightness(page, band, rgb(sky))).same, "share of the room's plain sky colour above the arena plate").toBeLessThan(0.2);
     expect.soft((await brightness(page, band, rgb(arena.horizon))).same, 'share of one plain horizon colour above the arena plate').toBeLessThan(0.5);
+    await sc006(page, isMobile, `${themeId} arena`);
   });
 }
+
+// 007 SC-006 (FR-012a, research R6): my avatar's body keeps its own colours. The same view drawn again with every real-time light
+// white at the same intensity (dev hook): the body's mean colour within CIEDE2000 10, blown pixels (a channel ≥ 250) that only
+// the theme light makes ≤ 2% of the body, and the body against the floor beside it at least 1.5:1 in brightness.
+async function sc006(page: Page, isMobile: boolean, view: string) {
+  const body: Box = isMobile ? [0.47, 0.575, 0.06, 0.04] : [0.485, 0.585, 0.03, 0.05]; // the middle of the shirt
+  // Floor just beside me, above the phone's arena buttons and short of the furniture at the sides.
+  const floor: Box[] = isMobile ? [[0.25, 0.5, 0.12, 0.04], [0.63, 0.5, 0.12, 0.04]] : [[0.38, 0.5, 0.06, 0.05], [0.56, 0.5, 0.06, 0.05]];
+  const white = (on: boolean) => page.evaluate((on) => (window as unknown as { __roomboard: { whiteLights(on: boolean): void } }).__roomboard.whiteLights(on), on);
+  const lit = await brightness(page, body);
+  const ground = await Promise.all(floor.map((b) => brightness(page, b)));
+  await white(true);
+  await page.waitForTimeout(500);
+  const plain = await brightness(page, body);
+  await white(false);
+  await page.waitForTimeout(500);
+  // The theme reading before and after the white one, averaged: the idle animation moves the body between shots.
+  const after = await brightness(page, body);
+  lit.rgb = lit.rgb.map((v, i) => (v + after.rgb[i]!) / 2);
+  const linear = (c: number[]) => c.map((v) => toLinear(v / 255)) as RGB;
+  const dE = ciede2000(lab(linear(lit.rgb)), lab(linear(plain.rgb)));
+  const y = (c: number[]) => luminance(linear(c));
+  const floorY = (y(ground[0]!.rgb) + y(ground[1]!.rgb)) / 2;
+  const contrast = (Math.max(y(lit.rgb), floorY) + 0.05) / (Math.min(y(lit.rgb), floorY) + 0.05);
+  console.log(`SC-006 ${view} ${isMobile ? 'phone' : 'desktop'}: dE ${dE.toFixed(1)}, blown ${lit.blown.toFixed(3)} (white ${plain.blown.toFixed(3)}), contrast ${contrast.toFixed(2)}`);
+  expect.soft(dE, `${view}: body colour difference from white light`).toBeLessThanOrEqual(10);
+  expect.soft(lit.blown - plain.blown, `${view}: share of body pixels blown only in the theme light`).toBeLessThanOrEqual(0.02);
+  expect.soft(contrast, `${view}: body against floor brightness contrast`).toBeGreaterThanOrEqual(1.5);
+}
+type Box = [number, number, number, number];
 
 // 007 US1-2·3 (SC-001, SC-005 operator material): every block kind and durability stage side by side in the first theme's arena,
 // in colour and in grey, where they must still be told apart by pattern and brightness. The blocks are this screen's only (test hook).

@@ -15,7 +15,7 @@ describe.each(THEME_IDS)('%s shadow', (id) => {
   const { bounds, look } = THEMES[id];
   it.each([false, true])('in the arena %s: every corner of the area is inside the shadow camera', (inArena) => {
     const area = shadowArea(bounds, inArena ? ARENA : null);
-    const fit = fitShadow(area, look.sun.direction);
+    const fit = fitShadow(area, look.key.direction);
     const camera = new OrthographicCamera(-fit.half, fit.half, fit.half, -fit.half, 0.5, fit.far);
     camera.position.set(...fit.position);
     camera.lookAt(...fit.target);

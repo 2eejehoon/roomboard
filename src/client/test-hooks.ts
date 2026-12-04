@@ -6,6 +6,8 @@ import { feel, flightPosition } from './brawl/store.ts';
 
 // SC-002 (T056): performance.now() of each frame that first shows my swing flash, pushed by the 3D scene in dev builds only.
 export const swingsShown: number[] = [];
+// 007 SC-006 (T033): every real-time light white at the same intensity, read by the 3D scene's lights in dev builds only.
+export const lightsTest = { white: false };
 
 export function installTestHooks(store: RoomStore, socket: RoomSocket): void {
   if (import.meta.env.DEV) {
@@ -19,6 +21,7 @@ export function installTestHooks(store: RoomStore, socket: RoomSocket): void {
       swingsShown: () => swingsShown,
       // 007 scene budget: a block change shown on this screen only (as if the server sent it), to fill or change the arena.
       block: (cell: [number, number, number], kind: 'dirt' | 'stone' | null, hp: number) => store.apply({ t: 'block', cell, kind, hp, at: 0 }),
+      whiteLights: (on: boolean) => void (lightsTest.white = on),
     };
   }
 }

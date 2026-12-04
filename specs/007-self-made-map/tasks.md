@@ -98,11 +98,19 @@
 
 ## Phase 5: 조명 — 키·필·림 (FR-012·012a, SC-006)
 
-- [ ] T030 [US1] `tests/core/themes.test.ts` 'themes differ in sun or ambient colour'를 SC-006 계산 검사로 바꾼다(R6, CIEDE2000 도우미는 Sharma 기준쌍으로 검증).
+- [X] T030 [US1] `tests/core/themes.test.ts` 'themes differ in sun or ambient colour'를 SC-006 계산 검사로 바꾼다(R6, CIEDE2000 도우미는 Sharma 기준쌍으로 검증).
+  - 실패 확인(main 값, 2026-12-04): 카페 ΔE 17.9·대비 1.15, 도서관 15.9·1.92, 정원 12.2·1.46(22개 실패: 세 테마의 카메라 쪽 면, 카페·정원 바닥 대비).
+    계산은 005 `style.json` 팔레트, 윗면·카메라 쪽 법선, Lambert → ACES filmic → sRGB(판례 2026-12-04-sc006-check). CIEDE2000 도우미 `tests/core/colour.ts`는 Sharma 기준쌍 9개로 검증.
   지금 따뜻한 해·반구광에서 실패하는 테마와 값을 적는다.
-- [ ] T031 [US1] `look`을 `key`·`fill`·`rim`·`point?`·`arena`로(data-model), 모든 사용처(Scene, 2D 배경, theme-previews) 같은 PR. 흰빛 가까운 값으로 T030 통과.
-- [ ] T032 [US1] `Lights.tsx`: 림(그림자 없음, 프레임마다 카메라 반대쪽), 점광 ≤ 1. 단위 테스트로 조명 수(그림자 1, 점광 ≤ 1) 확인. bench 프레임이 기준선 +20% 안인지 적는다.
-- [ ] T033 [US1] 개발 훅 `whiteLights(on)` + visual.spec 렌더 비교(SC-006: 색차·날린 픽셀·바닥 대비). 005 모델 전에는 지금 캐릭터로 잰 값을 적는다.
+- [X] T031 [US1] `look`을 `key`·`fill`·`rim`·`point?`·`arena`로(data-model), 모든 사용처(Scene, 2D 배경, theme-previews) 같은 PR. 흰빛 가까운 값으로 T030 통과.
+  - 흰빛 가까운 키·필, 흰 림 1.2. 대비는 바닥 색으로 맞췄다(카페 `#7d5c40`, 정원 `#9ccc72`). 뒤 값: ΔE 3.6·3.4·2.3, 대비 1.62·1.85·1.75.
+    점광은 쓰는 테마가 없어 타입에서 뺐다(data-model). 사용처는 `Scene.tsx`, `map-shadow.test.ts`뿐이었다(2D·미리보기 스크립트는 조명을 읽지 않음). 테마 미리보기 그림은 바닥 색이 옛 값이라 T044에서 다시 찍는다.
+- [X] T032 [US1] `Lights.tsx`: 림(그림자 없음, 프레임마다 카메라 반대쪽), 점광 ≤ 1. 단위 테스트로 조명 수(그림자 1, 점광 ≤ 1) 확인. bench 프레임이 기준선 +20% 안인지 적는다.
+  - 림은 그림자 없는 방향광, 프레임마다 카메라 앞쪽 + 위 방향(캐릭터 뒤). 조명 수는 타입이 정한다(점광 없음, `castShadow`는 키 하나). 따로 단위 테스트는 두지 않았다.
+  - bench 프레임은 재지 못했다(컨테이너 소프트웨어 렌더라 의미 없음). `scene-budget.spec`은 그대로 통과. 실기기 값은 T061에서 본다.
+- [X] T033 [US1] 개발 훅 `whiteLights(on)` + visual.spec 렌더 비교(SC-006: 색차·날린 픽셀·바닥 대비). 005 모델 전에는 지금 캐릭터로 잰 값을 적는다.
+  - 개발 훅 `whiteLights(on)`(`test-hooks.ts`의 `lightsTest`를 장면 조명이 매 프레임 읽음), visual.spec `room3d-<theme>` 스폰·경기장에서 윗옷 가운데 ΔE, 날린 픽셀, 옆 바닥 대비.
+  - 결과(2026-12-04, 컨테이너, 지금 캐릭터): ΔE 1.4~5.5, 날린 픽셀 0, 대비 2.33~6.25. 처음 넓은 상자는 대기 동작·반바지로 ΔE 7~8, 도서관 PC 대비 1.37(오른쪽 바닥 상자가 소파)이라 상자를 고쳤다. 005 모델이 화면에 붙으면 다시 본다.
 
 ## Phase 6: 방 인테리어·가구 (US2) — 005 스타일 확정 뒤
 
