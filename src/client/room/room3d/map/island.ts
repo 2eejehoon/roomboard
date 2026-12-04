@@ -16,27 +16,30 @@ export function islandGeometry(arena: Arena): BufferGeometry {
   const half = Math.min(w, d) / 2;
   const m = SHADOW.margin;
   const { grass, earth, rock } = LOOKS.island;
-  // The profile from the pit's middle out over the rim and down to the tip: [offset from the plate edge (out +), height, colour, jitter].
-  const rings: [number, number, string, number][] = [
-    [-half, arena.koY, earth, 0],
-    [-m, arena.koY, earth, 0],
-    [-0.6, y0 - 0.6, earth, 0],
-    [0.2, y0 - 0.15, grass, 0],
-    [m - 0.4, y0 - 0.35, grass, 0],
-    [m - 0.2, y0 - 1.2, earth, 0],
-    [1.3, y0 - 3.5, earth, 0.4],
-    [-1, arena.koY - 1, rock, 0.6],
-    [-6, y0 - 13, rock, 0.6],
-    [-half, y0 - 17, rock, 0],
+  // The profile from the pit's middle out over the rim and down to the tip: [offset from the plate edge (out +), height, colour,
+  // jitter, square]. Up to the rim the rings are exact squares, so the pit wall stands on the plate's edge and no broken cell,
+  // edge or corner, opens onto rock (PR #133 review); below, rounded and rough.
+  const rings: [number, number, string, number, boolean][] = [
+    [-half, arena.koY, earth, 0, true],
+    [0, arena.koY, earth, 0, true],
+    [0, y0 - 0.15, earth, 0, true],
+    [m - 0.4, y0 - 0.35, grass, 0, true],
+    [m - 0.2, y0 - 1.2, earth, 0, false],
+    [1.3, y0 - 3.5, earth, 0.4, false],
+    [-1, arena.koY - 1, rock, 0.6, false],
+    [-6, y0 - 13, rock, 0.6, false],
+    [-half, y0 - 17, rock, 0, false],
   ];
   const rand = mulberry32(LOOKS.island.seed);
-  // A rounded square (superellipse) out from the plate's edge by `out`; jitter only pulls in, so the rim stays in the margin.
-  const ring = ([out, y, , jitter]: (typeof rings)[number]) =>
+  // A square, or a rounded square (superellipse), out from the plate's edge by `out`; jitter only pulls in, so the rim stays in the margin.
+  const ring = ([out, y, , jitter, square]: (typeof rings)[number]) =>
     Array.from({ length: SEGMENTS }, (_, j) => {
       const a = (j / SEGMENTS) * Math.PI * 2;
       const r = 1 - rand() * jitter * 0.1;
-      const f = (v: number) => Math.sign(v) * Math.abs(v) ** 0.2;
-      return [cx + (w / 2 + out) * f(Math.cos(a)) * r, y + (rand() - 0.5) * jitter, cz + (d / 2 + out) * f(Math.sin(a)) * r];
+      const [cos, sin] = [Math.cos(a), Math.sin(a)];
+      const k = Math.max(Math.abs(cos), Math.abs(sin));
+      const f = (v: number) => (square ? v / k : Math.sign(v) * Math.abs(v) ** 0.2);
+      return [cx + (w / 2 + out) * f(cos) * r, y + (rand() - 0.5) * jitter, cz + (d / 2 + out) * f(sin) * r];
     });
   const pts = rings.map(ring);
   const pos: number[] = [];

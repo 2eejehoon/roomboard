@@ -26,9 +26,9 @@ describe('island', () => {
     expect(Math.max(...pts.map(([, y]) => y))).toBeLessThanOrEqual(y0);
   });
 
-  it('under the floor, past an edge as wide as the margin, there is only the pit floor at the knock-out height: a broken floor shows a drop', () => {
-    const m = SHADOW.margin;
-    const under = pts.filter(([x, , z]) => x > x0 + m && x < x0 + w - m && z > z0 + m && z < z0 + d - m);
+  // PR #133 review: an edge or corner cell broken too, so the pit wall stands at the plate's edge, not inside it.
+  it('under the whole floor there is only the pit floor at the knock-out height: any broken cell shows a drop', () => {
+    const under = pts.filter(([x, , z]) => x > x0 && x < x0 + w && z > z0 && z < z0 + d);
     expect(under.length).toBeGreaterThan(0);
     expect(Math.max(...under.map(([, y]) => y))).toBeLessThanOrEqual(ARENA.koY);
   });
