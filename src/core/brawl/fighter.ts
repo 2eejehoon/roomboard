@@ -65,8 +65,9 @@ export function setGuard(f: Fighter, on: boolean, now: number): void {
   if (on) f.guardPressedAt = now;
 }
 
-export function holdSmash(f: Fighter, now: number): void {
+export function holdSmash(f: Fighter, now: number): boolean {
   if (canAct(f, now)) f.holdAt = now;
+  return f.holdAt === now;
 }
 
 // 006 FR-003: crouching is the last move.a taken out of hitstun (spec Edge Cases).

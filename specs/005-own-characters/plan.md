@@ -60,7 +60,7 @@ Phase 1 뒤 다시 봄: 위반 없음. 자세 메시지는 프로토콜 변경�
 | 그리기 호출(024) | 캐릭터당 1, 20명 장면 150 | 개발 빌드 테스트 훅이 `renderer.info.render.calls`·`triangles`를 돌려준다. 20명 방(브라우저 1개 + 가짜 참가자 19)에서 잰다 | `tests/e2e/characters-perf.spec.ts`, CI |
 | 첫 로드(025) | 001 SC-001 10초 | 기존 `perf.spec.ts`(Fast 4G, gzip 프록시, 판례 perf-4g)에 20명 방을 더한다 | CI(모바일 프로젝트) |
 | 프레임(026) 자동 | 캐릭터 갱신 프레임당 4ms | CDP `Emulation.setCPUThrottlingRate(4)` + 모바일 에뮬레이션, 20명 방에서 10초 동안 동작 갱신(믹서·뼈) 구간을 `performance.now()`로 잰 p95 | 같은 E2E |
-| 프레임(026) 실기기 | 평균 30fps, 1% 낮은 20fps | 미리보기 배포를 저사양 기준기기(또는 운영자 휴대폰)로 열고 007의 `?perf` 표시(`src/client/room/room3d/PerfOverlay.tsx`, 007 T008: 프레임 p50·p95·그리기·삼각형)를 읽는다. 따로 만들지 않고 필요한 값만 그 줄에 더한다 | 미리보기, 사람 |
+| 프레임(026) 실기기 | 평균 30fps, 1% 낮은 20fps | 미리보기 배포를 저사양 기준기기(또는 운영자 휴대폰)로 열고 007의 `?perf` 표시(`src/client/room/room3d/perf.ts`와 Scene의 `PerfProbe`, 007 T008: 프레임 p50·p95·그리기·삼각형)를 읽는다. 따로 만들지 않고 필요한 값만 그 줄에 더한다 | 미리보기, 사람 |
 | LOD(027) | 12m/25m, 저사양 8m | 테스트 훅으로 참가자 거리를 바꿔 LOD 단계와 갱신 주기를 읽는다 | 같은 E2E |
 
 - CI의 WebGL은 SwiftShader(소프트웨어)라 GPU 시간과 fps는 실기기를 대신하지 못한다. 자동 측정은 그리기 호출·삼각형·CPU 쪽 갱신 시간만 판정하고, fps는 미리보기 실기기로 잰다.

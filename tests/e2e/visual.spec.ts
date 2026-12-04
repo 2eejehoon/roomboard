@@ -27,7 +27,7 @@ for (const themeId of THEME_IDS) {
   test(`room3d-${themeId}: a finished place, not a dark avatar on a plain board`, async ({ browser, isMobile }) => {
     test.setTimeout(120_000);
     const page = await newPage(browser);
-    // This device key gets char-01 (src/core/identity.ts avatarFor): skin, a blue shirt, brown hair and trousers, nothing near black.
+    // A fixed device key, so the look (src/core/look.ts lookFor) is the same every run.
     await page.addInitScript(() => localStorage.setItem('rb.deviceKey', '00000000-0000-4000-8000-000000000013'));
     const path = `/rooms/${await themeRoom(page, themeId)}`;
     await enter(page, path);
@@ -70,6 +70,28 @@ test('blocks: every kind and stage, in colour and in grey', async ({ browser, is
   await shot(page, 'blocks', isMobile);
   await page.locator('canvas').evaluate((c) => (c.style.filter = 'grayscale(1)'));
   await shot(page, 'blocks-grey', isMobile);
+});
+
+// 005 FR-040: five people in the cafe for the operator (SC-001, SC-002). Four join in 2D and stand in front of the 3D viewer; each
+// project's contexts close after its test, so the phone run does not meet the desktop's people.
+test('room3d-five: five self-made characters, each look different', async ({ browser, isMobile }) => {
+  test.setTimeout(120_000);
+  const [x, y, z] = THEMES.cafe.spawn;
+  const others = [];
+  for (let i = 0; i < 4; i++) {
+    const p = await withoutWebGL(await newPage(browser));
+    await p.addInitScript((k) => localStorage.setItem('rb.deviceKey', k), `00000000-0000-4000-8000-00000000010${i}`);
+    await enter(p);
+    others.push(p);
+  }
+  await others[0]!.waitForTimeout(4000); // the server corrects a jump right after joining (speed check)
+  for (const [i, p] of others.entries()) await move(p, [x - 1.8 + i * 1.2, y, z - 2.6 + (i % 2) * 0.5], 0);
+  const page = await newPage(browser);
+  await page.addInitScript(() => localStorage.setItem('rb.deviceKey', '00000000-0000-4000-8000-000000000013'));
+  await enter(page);
+  await scene3d(page);
+  expect((await state(page)).peers).toHaveLength(4);
+  await shot(page, 'room3d-five', isMobile);
 });
 
 // US2 (SC-003, SC-005): what a screen fails, as readable lines. Text contrast is WCAG's (4.5:1, 3:1 for large text) against the

@@ -24,7 +24,7 @@ async function channel(fighters: string[], watchers: string[] = []) {
   const s = new RoomSession(room, { filter: createChatFilter([]), sign: async () => 'sig' });
   for (const [i, id] of [...fighters, ...watchers].entries()) {
     s.connect(id);
-    await send(s, id, { t: 'join', v: 3, deviceKey: key(i + 1) }, 0);
+    await send(s, id, { t: 'join', v: 4, deviceKey: key(i + 1) }, 0);
   }
   for (const id of fighters) await send(s, id, { t: 'move', p: ENTRANCE, r: 0, a: 'walk' }, 2000);
   return s;
@@ -41,7 +41,7 @@ describe('match: start (FR-025)', () => {
     expect((await send(s, 'a', { t: 'match_start' }, 10_000)).send, 'one fighter').toEqual([]);
     expect((await send(s, 'c', { t: 'match_start' }, 10_000)).send, 'from the peace zone').toEqual([]);
     s.connect('b');
-    await send(s, 'b', { t: 'join', v: 3, deviceKey: key(9) }, 10_000);
+    await send(s, 'b', { t: 'join', v: 4, deviceKey: key(9) }, 10_000);
     await send(s, 'b', { t: 'move', p: ENTRANCE, r: 0, a: 'walk' }, 12_000);
     s.participant('b')!.fighter!.damage = 40;
     const out = await send(s, 'b', { t: 'match_start' }, 20_000);
@@ -50,7 +50,7 @@ describe('match: start (FR-025)', () => {
     expect(s.participant('b')!.fighter!.damage).toBe(0);
     expect((await send(s, 'a', { t: 'match_start' }, 20_100)).send, 'a match is running').toEqual([]);
     s.connect('d');
-    const welcome = msgs(await send(s, 'd', { t: 'join', v: 3, deviceKey: key(8) }, 20_200), 'd', 'welcome')[0];
+    const welcome = msgs(await send(s, 'd', { t: 'join', v: 4, deviceKey: key(8) }, 20_200), 'd', 'welcome')[0];
     expect(welcome.arena.match).toEqual(expected);
     expect(welcome.arena.fighters.map((f) => f.stocks)).toEqual([3, 3]);
   });

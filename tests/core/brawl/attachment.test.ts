@@ -49,7 +49,7 @@ describe('socket attachment size (R3)', () => {
       participant: {
         peerId: 'p_'.padEnd(32, 'x'),
         nickname: `${longest(ADJECTIVES)} ${longest(ANIMALS)}`,
-        avatarId: 'char-12',
+        look: [0, 0, 0, 0, 0, 0, 0, 0],
         channel: 99,
         pose: { p: [43.123456, 11.123456, 23.123456], r: -3.14, a: 'crouch' },
         lastMoveAt: big,

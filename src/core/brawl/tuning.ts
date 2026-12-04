@@ -81,7 +81,7 @@ export const TUNING = {
   msPerSec: 1000,
   degPerHalfTurn: 180,
   // 005 FR-013·014 (data-model "조정표"): body clip lengths; a look only, no judgement reads them.
-  pose: { flyFrom: 20, jumpUpMs: 100, landMs: 150, guardInMs: 80, bounceMs: 100, techMs: 300, getUpMs: 400, placeMs: 250, chargeLostMs: 1000, blendMs: 100 },
+  pose: { flyFrom: 20, jumpUpMs: 100, landMs: 150, guardInMs: 80, bounceMs: 100, techMs: 300, getUpMs: 400, placeMs: 250, chargeLostMs: 1000, blendMs: 100, airJumpMs: 400 },
   arena: {
     size: [24, 12, 24],
     origin: [20, 0, 0],

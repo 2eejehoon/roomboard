@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { avatarFor, nicknameFor } from '../../src/core/identity.ts';
+import { nicknameFor } from '../../src/core/identity.ts';
+import { lookFor } from '../../src/core/look.ts';
 import { createChatFilter } from '../../src/core/chat-filter.ts';
 import { CLOSE, type ServerMessage } from '../../src/core/protocol.ts';
 import { createRoomData } from '../../src/core/room-data.ts';
@@ -12,7 +13,7 @@ import { TUNING } from '../../src/core/brawl/tuning.ts';
 const room = { id: 'seedroom01', title: '시드 방', description: '', roomData: createRoomData('cafe') };
 const spawn = THEMES.cafe.spawn;
 const key = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
-const join = (n = 1) => JSON.stringify({ t: 'join', v: 3, deviceKey: key(n) });
+const join = (n = 1) => JSON.stringify({ t: 'join', v: 4, deviceKey: key(n) });
 const move = (p: number[], r = 0, a = 'walk') => JSON.stringify({ t: 'move', p, r, a });
 const chat = (text: string, nonce?: string) => JSON.stringify({ t: 'chat', text, nonce });
 const to = (out: Outbox, peerId: string) => out.send.filter((s) => s.to === peerId).map((s) => s.msg);
@@ -43,13 +44,13 @@ describe('RoomSession join', () => {
     const out = await s.receive('b', join(2), 100);
     const welcome = only(out, 'b', 'welcome');
     expect(welcome).toMatchObject({
-      v: 3,
-      you: { peerId: 'b', nickname: nicknameFor(key(2)), avatarId: avatarFor(key(2)) },
+      v: 4,
+      you: { peerId: 'b', nickname: nicknameFor(key(2)), look: lookFor(key(2)) },
       channel: 1,
       room,
       spawn,
     });
-    expect(welcome.peers).toEqual([{ peerId: 'a', nickname: nicknameFor(key(1)), avatarId: avatarFor(key(1)), p: spawn, r: 0, a: 'idle' }]);
+    expect(welcome.peers).toEqual([{ peerId: 'a', nickname: nicknameFor(key(1)), look: lookFor(key(1)), p: spawn, r: 0, a: 'idle' }]);
     expect(only(out, 'a', 'peer_joined').peer).toEqual({ ...welcome.you, p: spawn, r: 0, a: 'idle' });
     expect(out.close).toBeUndefined();
   });
@@ -271,7 +272,7 @@ describe('RoomSession arena entrance and exit', () => {
     const s = await joined('a');
     s.connect('b');
     const welcome = only(await s.receive('b', join(2), 1234), 'b', 'welcome');
-    expect(welcome).toMatchObject({ v: 3, arena: { blocks: [], fighters: [], match: null }, at: 1234 });
+    expect(welcome).toMatchObject({ v: 4, arena: { blocks: [], fighters: [], match: null }, at: 1234 });
   });
 
   it('stepping on the entrance moves me to an arena start: a correction to me, peer_moved to the others', async () => {

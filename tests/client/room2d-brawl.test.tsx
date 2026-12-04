@@ -13,13 +13,13 @@ function store(me: [number, number, number]) {
   const s = new RoomStore();
   s.apply({
     t: 'welcome',
-    v: 3,
-    you: { peerId: 'me', nickname: '느긋한 수달', avatarId: 'char-03' },
+    v: 4,
+    you: { peerId: 'me', nickname: '느긋한 수달', look: [0, 0, 0, 0, 0, 0, 0, 0] },
     channel: 1,
     room,
     peers: [
-      { peerId: 'a', nickname: '용감한 여우', avatarId: 'char-01', p: [31.5, 1, 4.5], r: 0, a: 'idle' },
-      { peerId: 'c', nickname: '조용한 곰', avatarId: 'char-02', p: [33.5, 1, 7.5], r: 0, a: 'idle' },
+      { peerId: 'a', nickname: '용감한 여우', look: [0, 0, 0, 0, 0, 0, 0, 0], p: [31.5, 1, 4.5], r: 0, a: 'idle' },
+      { peerId: 'c', nickname: '조용한 곰', look: [0, 0, 0, 0, 0, 0, 0, 0], p: [33.5, 1, 7.5], r: 0, a: 'idle' },
     ],
     spawn: [0, 0, 4],
     arena: { blocks: [], fighters: [{ peerId: 'a', damage: 7, launch: null, stocks: null, gauge: 0 }], match: null },

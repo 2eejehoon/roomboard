@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import style from '../../scripts/characters/style.json' with { type: 'json' };
 import { colorsOf, LOOK_SLOTS, lookFor, type Look } from '../../src/core/look.ts';
 
-const keys = (n: number) => Array.from({ length: n }, () => crypto.randomUUID());
+// Fixed v4-shaped keys, so the distribution check gives the same answer every run.
+const keys = (n: number) => Array.from({ length: n }, (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`);
 
 describe('lookFor (005 FR-010·011, research R4)', () => {
   it('is the same for the same device key and inside every slot', () => {

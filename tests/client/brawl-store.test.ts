@@ -11,11 +11,11 @@ import { createRoomData } from '../../src/core/room-data.ts';
 
 const arena = makeArena(TUNING);
 const room = { id: 'seedroom01', title: '시드 방', description: '', roomData: createRoomData('cafe') };
-const peer = (peerId: string, p: [number, number, number]) => ({ peerId, nickname: `닉 ${peerId}`, avatarId: 'char-01', p, r: 0, a: 'idle' as const });
+const peer = (peerId: string, p: [number, number, number]) => ({ peerId, nickname: `닉 ${peerId}`, look: [0, 0, 0, 0, 0, 0, 0, 0], p, r: 0, a: 'idle' as const });
 const welcome = (at: number): ServerMessage => ({
   t: 'welcome',
-  v: 3,
-  you: { peerId: 'me', nickname: '느긋한 수달', avatarId: 'char-03' },
+  v: 4,
+  you: { peerId: 'me', nickname: '느긋한 수달', look: [0, 0, 0, 0, 0, 0, 0, 0] },
   channel: 1,
   room,
   peers: [peer('b', [31.5, 1, 4.5])],

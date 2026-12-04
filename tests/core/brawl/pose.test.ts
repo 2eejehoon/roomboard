@@ -76,7 +76,7 @@ describe('poseOf (005 FR-013~016, research R6)', () => {
     expect(at(launch('bounce'), 1150).clip).toBe('Fly');
     expect(at(launch('air'), 1050).clip).toBe('AirJump');
     expect(at(launch('chase'), 1050).clip).toBe('AirJump');
-    expect(at(launch('recover'), 1050).clip).toBe('Recover');
+    expect(at(launch('recover'), 1000 + T.pose.airJumpMs / 2)).toMatchObject({ clip: 'Recover', phase: 'once', t: 0.5 });
     expect(at(launch('dash'), 1050).clip).toBe('Fly');
   });
 

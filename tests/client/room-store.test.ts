@@ -4,11 +4,11 @@ import { createRoomData } from '../../src/core/room-data.ts';
 import { RoomStore } from '../../src/client/state/room-store.ts';
 
 const room = { id: 'seedroom01', title: '시드 방', description: '', roomData: createRoomData('cafe') };
-const peer = (peerId: string, p: [number, number, number] = [0, 0, 4]) => ({ peerId, nickname: `닉 ${peerId}`, avatarId: 'char-01', p, r: 0, a: 'idle' as const });
+const peer = (peerId: string, p: [number, number, number] = [0, 0, 4]) => ({ peerId, nickname: `닉 ${peerId}`, look: [0, 0, 0, 0, 0, 0, 0, 0], p, r: 0, a: 'idle' as const });
 const welcome: ServerMessage = {
   t: 'welcome',
-  v: 3,
-  you: { peerId: 'me', nickname: '느긋한 수달', avatarId: 'char-03' },
+  v: 4,
+  you: { peerId: 'me', nickname: '느긋한 수달', look: [0, 0, 0, 0, 0, 0, 0, 0] },
   channel: 2,
   room,
   peers: [peer('a')],
@@ -40,7 +40,7 @@ describe('RoomStore', () => {
     s.apply(welcome);
     expect(s.getState()).toMatchObject({
       room,
-      you: { peerId: 'me', nickname: '느긋한 수달', avatarId: 'char-03', p: [0, 0, 4], r: 0, a: 'idle' },
+      you: { peerId: 'me', nickname: '느긋한 수달', look: [0, 0, 0, 0, 0, 0, 0, 0], p: [0, 0, 4], r: 0, a: 'idle' },
       channel: 2,
       peers: [peer('a')],
       connection: 'open',

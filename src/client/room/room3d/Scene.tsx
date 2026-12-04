@@ -11,6 +11,7 @@ import { Euler, Object3D, type DirectionalLight, type Mesh } from 'three';
 import type { BrawlMessage } from '../../../core/brawl/brawl-session.ts';
 import { facingDir } from '../../../core/brawl/knockback.ts';
 import { inArena } from '../../../core/brawl/arena.ts';
+import type { Look as CharacterLook } from '../../../core/look.ts';
 import type { Pose } from '../../../core/room-session.ts';
 import { THEMES, type Bounds, type Look, type RoomObject, type Vec3 } from '../../../core/themes.ts';
 import { t } from '../../i18n/t.ts';
@@ -24,7 +25,8 @@ import { Arena, ARENA, Entrance } from './Arena.tsx';
 import { drawn, fitShadow, SHADOW, shadowArea } from './lights.ts';
 import { frameStats, perfShown, perfText } from './perf.ts';
 import { crouchSend, feetY, nextSend, onStorePose } from '../send-rule.ts';
-import { Avatar, DamageLabel, RemoteAvatar, shadowed, Trail } from './RemoteAvatar.tsx';
+import { Character } from './Character.tsx';
+import { DamageLabel, RemoteAvatar, shadowed, Trail } from './RemoteAvatar.tsx';
 import { TouchControls, type Touch } from './TouchControls.tsx';
 import { swingsShown } from '../../test-hooks.ts';
 
@@ -87,14 +89,14 @@ function HoldPage({ sky }: { sky: string }) {
 export default memo(function Scene({ store, move, brawl }: { store: RoomStore; move: Move; brawl: Brawl }) {
   const room = useSyncExternalStore(store.subscribe, () => store.getState().room);
   const peers = useSyncExternalStore(store.subscribe, () => store.getState().peers);
-  const avatarId = useSyncExternalStore(store.subscribe, () => store.getState().you?.avatarId);
+  const myLook = useSyncExternalStore(store.subscribe, () => store.getState().you?.look);
   const fighters = useSyncExternalStore(store.subscribe, () => store.getState().brawl.fighters);
   const diff = useSyncExternalStore(store.subscribe, () => store.getState().brawl.blocks);
   const armed = useSyncExternalStore(store.subscribe, () => !!store.getState().you && inArena(ARENA, store.getState().you!.p));
   const matchRunning = useSyncExternalStore(store.subscribe, () => !!store.getState().brawl.match);
   const [build, setBuild] = useState<BuildChoice>({ kind: 'dirt', h: 0 });
   const touchRef = useRef<Touch>({ input: null, flash: () => {}, side: () => 'none', crouch: false, flying: false });
-  if (!room || !avatarId) return null;
+  if (!room || !myLook) return null;
   const { themeId, objects } = room.roomData;
   const { look, bounds } = THEMES[themeId];
   const show = drawn(armed, matchRunning);
@@ -122,7 +124,7 @@ export default memo(function Scene({ store, move, brawl }: { store: RoomStore; m
               <Arena diff={diff} />
             </group>
             <KeyboardControls map={KEYS}>
-              <Me store={store} move={move} brawl={brawl} avatarId={avatarId} build={build} setBuild={setBuild} touchRef={touchRef} />
+              <Me store={store} move={move} brawl={brawl} look={myLook} build={build} setBuild={setBuild} touchRef={touchRef} />
             </KeyboardControls>
           </Physics>
           {peers.map((p) => (
@@ -270,8 +272,8 @@ function facing(v: { x: number; z: number }): [number, number] | null {
   return n > 0.1 ? [v.x / n, v.z / n] : null;
 }
 
-type MeProps = { store: RoomStore; move: Move; brawl: Brawl; avatarId: string; build: BuildChoice; setBuild: (b: BuildChoice) => void; touchRef: RefObject<Touch> };
-function Me({ store, move, brawl, avatarId, build, setBuild, touchRef }: MeProps) {
+type MeProps = { store: RoomStore; move: Move; brawl: Brawl; look: CharacterLook; build: BuildChoice; setBuild: (b: BuildChoice) => void; touchRef: RefObject<Touch> };
+function Me({ store, move, brawl, look, build, setBuild, touchRef }: MeProps) {
   const choice = useRef(build);
   useEffect(() => {
     choice.current = build;
@@ -432,7 +434,7 @@ function Me({ store, move, brawl, avatarId, build, setBuild, touchRef }: MeProps
       <CameraControls ref={camera} makeDefault minDistance={3} maxDistance={8} distance={5} polarAngle={1.1} />
       <Ecctrl ref={ecctrl} position={[x, y + FEET, z]}>
         <group position-y={-FEET}>
-          <Avatar avatarId={avatarId} a={a} />
+          <Character look={look} a={a} />
           <mesh ref={flash} position={[0, 1, 0.6]} visible={false}>
             <sphereGeometry args={[LOOKS.swing.size]} />
             <meshBasicMaterial color={LOOKS.swing.color} />

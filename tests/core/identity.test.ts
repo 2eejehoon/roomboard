@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { createChatFilter, parseWordList } from '../../src/core/chat-filter.ts';
-import { ADJECTIVES, ANIMALS, AVATAR_IDS, AVATAR_SKINS, avatarFor, nicknameFor } from '../../src/core/identity.ts';
+import { ADJECTIVES, ANIMALS, nicknameFor } from '../../src/core/identity.ts';
 
 // Deterministic v4-shaped keys so the spread check never flakes.
 const keys = Array.from({ length: 1000 }, (_, i) => {
@@ -10,23 +10,18 @@ const keys = Array.from({ length: 1000 }, (_, i) => {
 });
 
 describe('identity', () => {
-  it('same key gives the same nickname and avatar', () => {
-    for (const k of keys.slice(0, 20)) {
-      expect(nicknameFor(k)).toBe(nicknameFor(k));
-      expect(avatarFor(k)).toBe(avatarFor(k));
-    }
+  it('same key gives the same nickname (the look: tests/core/look.test.ts)', () => {
+    for (const k of keys.slice(0, 20)) expect(nicknameFor(k)).toBe(nicknameFor(k));
   });
 
-  it('nickname is "<adjective> <animal>" and avatar is from the list', () => {
+  it('nickname is "<adjective> <animal>"', () => {
     const [adj, animal] = nicknameFor(keys[0]).split(' ');
     expect(ADJECTIVES).toContain(adj);
     expect(ANIMALS).toContain(animal);
-    for (const k of keys) expect(AVATAR_IDS).toContain(avatarFor(k));
   });
 
-  it('1,000 keys give at least 900 distinct nicknames and use every avatar', () => {
+  it('1,000 keys give at least 900 distinct nicknames', () => {
     expect(new Set(keys.map(nicknameFor)).size).toBeGreaterThanOrEqual(900);
-    expect(new Set(keys.map(avatarFor)).size).toBe(AVATAR_IDS.length);
   });
 
   it('no nickname contains a banned word', () => {
@@ -38,8 +33,3 @@ describe('identity', () => {
   });
 });
 
-// 003 research R4: the characters' own skin is near black, so an avatar without an entry here would be black again.
-it('every avatar has a skin colour', () => {
-  expect(Object.keys(AVATAR_SKINS).sort()).toEqual([...AVATAR_IDS].sort());
-  for (const c of Object.values(AVATAR_SKINS)) expect(c).toMatch(/^#[0-9a-f]{6}$/);
-});

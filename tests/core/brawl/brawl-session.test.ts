@@ -7,6 +7,7 @@ import { TUNING, type Tuning } from '../../../src/core/brawl/tuning.ts';
 import { createChatFilter } from '../../../src/core/chat-filter.ts';
 import type { ServerMessage } from '../../../src/core/protocol.ts';
 import { createRoomData } from '../../../src/core/room-data.ts';
+import { STANCE_RATE } from '../../../src/core/rate-bucket.ts';
 import { RoomSession, type Outbox, type Participant } from '../../../src/core/room-session.ts';
 import { THEMES } from '../../../src/core/themes.ts';
 
@@ -24,7 +25,7 @@ async function duel(at: [number, number, number] = [30.5, 1, 4.5], others: strin
   const s = new RoomSession(room, { filter: createChatFilter([]), sign: async () => 'sig' });
   for (const [i, id] of ['a', 'b', ...others].entries()) {
     s.connect(id);
-    await send(s, id, { t: 'join', v: 3, deviceKey: key(i + 1) }, 0);
+    await send(s, id, { t: 'join', v: 4, deviceKey: key(i + 1) }, 0);
     await send(s, id, { t: 'move', p: [ex + 0.5, 0, ez + 0.5], r: 0, a: 'walk' }, 2000);
   }
   await send(s, 'a', { t: 'move', p: at, r: EAST, a: 'idle' }, 10_000);
@@ -103,7 +104,7 @@ describe('BrawlSession: jab, flight, landing (FR-031, R2, R4)', () => {
     const peace = new RoomSession(room, { filter: createChatFilter([]), sign: async () => 'sig' });
     for (const [i, id] of ['a', 'b'].entries()) {
       peace.connect(id);
-      await send(peace, id, { t: 'join', v: 3, deviceKey: key(i + 1) }, 0);
+      await send(peace, id, { t: 'join', v: 4, deviceKey: key(i + 1) }, 0);
     }
     expect((await send(peace, 'a', { t: 'skill', k: 'jab' }, 5000)).send).toEqual([]);
   });
@@ -117,6 +118,38 @@ describe('BrawlSession: jab, flight, landing (FR-031, R2, R4)', () => {
   });
 });
 
+describe('005 stance (FR-016, research R5)', () => {
+  it('guard on and off, an accepted roll and a smash charge reach the channel once each, with the server time', async () => {
+    const s = await duel([30.5, 1, 4.5], ['c']);
+    const stance = async (m: object, now: number) => msgs(await send(s, 'a', m, now), 'b', 'stance');
+    expect(await stance({ t: 'guard', on: true }, 20_000)).toEqual([{ t: 'stance', peerId: 'a', s: 'guard', at: 20_000 }]);
+    expect(await stance({ t: 'guard', on: true }, 20_050)).toEqual([]); // a repeat is no change
+    expect(await stance({ t: 'guard', on: false }, 20_100)).toEqual([{ t: 'stance', peerId: 'a', s: 'guard_off', at: 20_100 }]);
+    expect(await stance({ t: 'roll', d: [0, 1] }, 20_200)).toEqual([{ t: 'stance', peerId: 'a', s: 'roll', at: 20_200 }]);
+    expect(await stance({ t: 'hold', k: 'smash' }, 21_000)).toEqual([{ t: 'stance', peerId: 'a', s: 'charge', at: 21_000 }]);
+    // the third fighter in the channel sees it too
+    expect(msgs(await send(s, 'a', { t: 'guard', on: true }, 22_000), 'c', 'stance')).toHaveLength(1);
+  });
+
+  it('a flood of guard toggles sends at most STANCE_RATE stances a second; the guard itself still changes (PR #132 review)', async () => {
+    const s = await duel();
+    let sent = 0;
+    for (let i = 0; i < 40; i++) sent += msgs(await send(s, 'a', { t: 'guard', on: i % 2 === 0 }, 20_000), 'b', 'stance').length;
+    expect(sent).toBe(STANCE_RATE.capacity);
+    await send(s, 'a', { t: 'guard', on: true }, 20_000);
+    expect(s.participant('a')?.fighter?.guarding).toBe(true);
+    expect(msgs(await send(s, 'a', { t: 'guard', on: false }, 21_100), 'b', 'stance')).toHaveLength(1); // a second later the bucket has refilled
+  });
+
+  it('a refused roll or charge (no stamina, in hitstun) sends nothing', async () => {
+    const s = await duel();
+    for (let i = 0; i < 6; i++) await send(s, 'a', { t: 'roll', d: [0, 1] }, 20_000); // 6 × 15 of 100 stamina
+    expect(msgs(await send(s, 'a', { t: 'roll', d: [0, 1] }, 20_000), 'b', 'stance')).toEqual([]);
+    await send(s, 'b', { t: 'skill', k: 'jab' }, 30_000); // a in hitstun
+    expect(msgs(await send(s, 'a', { t: 'hold', k: 'smash' }, 30_040), 'b', 'stance')).toEqual([]);
+  });
+});
+
 describe('006 chain reach (R7, T013)', () => {
   // BrawlSession alone, so a tuning copy can be passed. a at x 30.5 faces east, b 1 m ahead at 0%.
   const pair = (t: Tuning) => {
@@ -124,7 +157,7 @@ describe('006 chain reach (R7, T013)', () => {
     const man = (peerId: string, x: number, r: number): Participant => ({
       peerId,
       nickname: peerId,
-      avatarId: 'char-01',
+      look: [0, 0, 0, 0, 0, 0, 0, 0],
       channel: 1,
       pose: { p: [x, 1, 4.5], r, a: 'idle' },
       lastMoveAt: 0,
@@ -262,7 +295,7 @@ describe('BrawlSession: theme change (FR-013, PR #84 review)', () => {
     const s = await duel();
     s.update({ ...room, roomData: createRoomData('library') }, true, 30_000);
     s.connect('c');
-    const welcome = msgs(await send(s, 'c', { t: 'join', v: 3, deviceKey: key(9) }, 30_100), 'c', 'welcome')[0];
+    const welcome = msgs(await send(s, 'c', { t: 'join', v: 4, deviceKey: key(9) }, 30_100), 'c', 'welcome')[0];
     expect(welcome.arena.fighters).toEqual([]);
     expect((await send(s, 'a', { t: 'skill', k: 'jab' }, 30_200)).send).toEqual([]);
     expect(s.participant('b')?.fighter).toBeUndefined();
@@ -283,7 +316,7 @@ describe('BrawlSession: blocks (US3, FR-015~017, FR-034, R9)', () => {
     for (const id of ['a', 'b']) expect(msgs(out, id, 'block')).toEqual([{ t: 'block', cell: [11, 1, 4], kind: 'dirt', hp: 1, at: 20_000 }]);
     expect((await send(s, 'a', { t: 'block', op: 'place', kind: 'stone', h: 0 }, 21_000)).send).toEqual([]);
     s.connect('c');
-    const [welcome] = msgs(await send(s, 'c', { t: 'join', v: 3, deviceKey: key(9) }, 22_000), 'c', 'welcome');
+    const [welcome] = msgs(await send(s, 'c', { t: 'join', v: 4, deviceKey: key(9) }, 22_000), 'c', 'welcome');
     expect(welcome.arena.blocks).toEqual([[[11, 1, 4], 'dirt', 1]]);
   });
 
@@ -303,7 +336,7 @@ describe('BrawlSession: blocks (US3, FR-015~017, FR-034, R9)', () => {
     expect(outs.slice(0, 4).every((o) => msgs(o, 'b', 'block').length === 1)).toBe(true);
     expect(outs[4].send).toEqual([{ to: 'a', msg: { t: 'rate_limited', scope: 'block', retryAfterMs: 250 } }]);
     s.connect('c');
-    await send(s, 'c', { t: 'join', v: 3, deviceKey: key(9) }, 30_000);
+    await send(s, 'c', { t: 'join', v: 4, deviceKey: key(9) }, 30_000);
     expect((await send(s, 'c', { t: 'block', op: 'break', h: -1 }, 31_000)).send).toEqual([]);
   });
 });
@@ -356,7 +389,7 @@ describe('BrawlSession: walls (US3 scenarios 3~5, FR-019)', () => {
     expect(msgs(out, 'a', 'launch')[0]).toMatchObject({ peerId: 'b', launch: { cause: 'wall' }, wall: { result: 'break', cell: [12, 1, 4] } });
     expect(msgs(out, 'a', 'block')).toEqual([]);
     s.connect('c');
-    const [welcome] = msgs(await send(s, 'c', { t: 'join', v: 3, deviceKey: key(9) }, 20_500), 'c', 'welcome');
+    const [welcome] = msgs(await send(s, 'c', { t: 'join', v: 4, deviceKey: key(9) }, 20_500), 'c', 'welcome');
     expect(welcome.arena.blocks).toEqual([]);
   });
 
@@ -387,7 +420,7 @@ describe('BrawlSession: walls (US3 scenarios 3~5, FR-019)', () => {
   it('breaking the wall a flight is about to hit relaunches it {cause: block}; no wall bounce follows (PR #91 review)', async () => {
     const s = await walled();
     s.connect('c');
-    await send(s, 'c', { t: 'join', v: 3, deviceKey: key(9) }, 0);
+    await send(s, 'c', { t: 'join', v: 4, deviceKey: key(9) }, 0);
     await send(s, 'c', { t: 'move', p: [ex + 0.5, 0, ez + 0.5], r: 0, a: 'walk' }, 2000);
     // c east of the wall facing west: its target is the wall cell [12, 1, 4].
     await send(s, 'c', { t: 'move', p: [33.5, 1, 4.5], r: -EAST, a: 'walk' }, 17_000);
@@ -403,7 +436,7 @@ describe('BrawlSession: walls (US3 scenarios 3~5, FR-019)', () => {
     const s = await duel();
     await send(s, 'a', { t: 'skill', k: 'jab' }, 20_000);
     s.connect('c');
-    await send(s, 'c', { t: 'join', v: 3, deviceKey: key(9) }, 20_005);
+    await send(s, 'c', { t: 'join', v: 4, deviceKey: key(9) }, 20_005);
     await send(s, 'c', { t: 'move', p: [ex + 0.5, 0, ez + 0.5], r: 0, a: 'walk' }, 20_006);
     await send(s, 'c', { t: 'move', p: [24.5, 1, 20.5], r: 0, a: 'walk' }, 20_007);
     const out = await send(s, 'c', { t: 'block', op: 'place', kind: 'dirt', h: 0 }, 20_010);
@@ -417,7 +450,7 @@ describe('RoomSession.resetArenas (FR-040, R10)', () => {
     await send(s, 'a', { t: 'block', op: 'break', h: -1 }, 19_000);
     await send(s, 'a', { t: 'skill', k: 'jab' }, 20_000);
     s.connect('c');
-    await send(s, 'c', { t: 'join', v: 3, deviceKey: key(9) }, 20_100);
+    await send(s, 'c', { t: 'join', v: 4, deviceKey: key(9) }, 20_100);
     const out = s.resetArenas(21_000);
     expect(out.send.filter((m) => m.to === 'b').map((m) => m.msg.t)).toEqual(['arena_reset', 'respawned', 'respawned']);
     // c in the peace zone sees the arena too: it hears the same, but stays where it is.
@@ -426,7 +459,7 @@ describe('RoomSession.resetArenas (FR-040, R10)', () => {
     expect(s.participant('b')!.fighter).toMatchObject({ damage: 0, flight: null });
     expect(arena.starts.map((_, i) => startPoint(arena, i))).toContainEqual(s.participant('b')!.pose.p);
     s.connect('d');
-    const [welcome] = msgs(await send(s, 'd', { t: 'join', v: 3, deviceKey: key(10) }, 21_100), 'd', 'welcome');
+    const [welcome] = msgs(await send(s, 'd', { t: 'join', v: 4, deviceKey: key(10) }, 21_100), 'd', 'welcome');
     expect(welcome.arena.blocks).toEqual([]);
   });
 });

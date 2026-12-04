@@ -85,9 +85,14 @@ export class BrawlSession {
   handle(me: Participant, msg: BrawlMessage, members: Participant[], now: number): Outbox {
     if (!armed(me) || me.fighter.knockedOutAt !== null) return none;
     const f = me.fighter;
-    if (msg.t === 'hold') holdSmash(f, now);
-    else if (msg.t === 'guard') setGuard(f, msg.on, now);
-    else if (msg.t === 'roll') tryRoll(f, now, this.tuning);
+    // 005 FR-016, R5: the inputs no other screen sees otherwise, once per accepted change
+    const stance = (st: Extract<ServerMessage, { t: 'stance' }>['s']) => everyone(members, { t: 'stance', peerId: me.peerId, s: st, at: now });
+    if (msg.t === 'hold') return holdSmash(f, now) ? stance('charge') : none;
+    else if (msg.t === 'guard') {
+      const was = f.guarding;
+      setGuard(f, msg.on, now);
+      return was === msg.on ? none : stance(msg.on ? 'guard' : 'guard_off');
+    } else if (msg.t === 'roll') return tryRoll(f, now, this.tuning) ? stance('roll') : none;
     // Until 006 Phase 2 the server picks no move from the direction and has no special (tasks Phase 1 checkpoint).
     // shortcut: special (dash, quake, burst, guard cancel) is 006 Phase 7·8; until then it is ignored like a refused skill.
     else if (msg.t === 'skill') return msg.k === 'special' ? none : this.swing(me, msg.k, msg.d ?? 'none', msg.nonce, members, now);

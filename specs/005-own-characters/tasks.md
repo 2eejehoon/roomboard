@@ -16,7 +16,7 @@
 - 판정·조정표 수치는 바꾸지 않는다(spec 범위 밖). 동작 길이는 조정표에서 읽는다(FR-014). 예산 숫자는 `scripts/characters/budget.json` 한 곳.
 - 한 단위 = 한 PR(`claude/005-...` 브랜치). PR마다 `subscribe_pr_activity` + auto-merge(SQUASH). 구현 뒤 `/ponytail:ponytail-review`로 과잉 구현을 걷어낸다.
 - 시각 확인: 개발 서버 + 다른 참가자를 2D 화면으로 여러 명 넣고 테스트 훅 `move`로 배치 → Playwright로 데스크톱·휴대폰 3D 화면. 휴대폰을 찍을 때는 데스크톱 참가자를 먼저 빼서 같은 자리에 겹치지 않게 한다.
-- 맵(007) 세션과 맞출 것: 실기기 프레임은 007의 `?perf`(`PerfOverlay.tsx`)를 같이 쓴다. 새 캐릭터를 넣는 PR에서 `tests/e2e/scene-budget.spec.ts`의 `AVATAR_DRAWS`를 1로.
+- 맵(007) 세션과 맞출 것: 실기기 프레임은 007의 `?perf`(`src/client/room/room3d/perf.ts`와 Scene의 `PerfProbe`)를 같이 쓴다. 새 캐릭터를 넣는 PR에서 `tests/e2e/scene-budget.spec.ts`의 `AVATAR_DRAWS`를 1로.
   대표 캐릭터 GLB가 main에 들어오면 007 세션에 알린다(그림자 bias 조정용).
 
 ---
@@ -81,21 +81,26 @@
 
 **Independent Test**: 5명 카페 방 기준 화면(데스크톱·휴대폰), `check.mjs` CI 통과, scene-budget의 아바타 그리기 1.
 
-- [ ] T007 [US1] 프로토콜 v4(R4·R5): `src/core/protocol.ts` `PROTOCOL_VERSION` 3 → 4, identity의 `avatarId: string`을 `look: z.array(z.int().min(0)).length(8)`로, 서버 → 클라이언트 `stance {peerId, s: 'guard'|'guard_off'|'roll'|'charge', at}` 추가.
+- [X] T007 [US1] 프로토콜 v4(R4·R5): `src/core/protocol.ts` `PROTOCOL_VERSION` 3 → 4, identity의 `avatarId: string`을 `look: z.array(z.int().min(0)).length(8)`로, 서버 → 클라이언트 `stance {peerId, s: 'guard'|'guard_off'|'roll'|'charge', at}` 추가.
   `src/core/room-session.ts`는 `lookFor`로 정한다. `src/core/brawl/brawl-session.ts`는 `guard`(켜기·끄기 바뀔 때만)·`roll`(받아들였을 때)·`hold smash`(모으기 시작)마다 같은 채널 경기장 참가자에게 `stance`를 한 번 보낸다(입력 제한 안).
   `specs/005-own-characters/contracts/websocket.md`(v4: 바뀐 필드와 메시지만) 작성(`data-model.md`는 T006에서 씀).
   테스트 먼저: `tests/core/room-session.test.ts`(welcome·peer_joined에 look, 같은 키 같은 look), `tests/core/brawl/brawl-session.test.ts`(stance 세 경우, 경기장 밖·다른 채널은 안 받음, 같은 guard 반복은 한 번). 실패 확인. 옛 v3 클라이언트는 `unsupported_version`.
   PR 본문에 "look·stance는 개인정보 아님(기기 키에서 계산한 모습 번호·경기장 입력 상태)"을 적는다(헌법 II).
-- [ ] T008 [US1] `src/client/room/room3d/Character.tsx`(RemoteAvatar의 `Avatar`를 대체): `characters.glb`의 `body` + `hair-N` 메시를 `mergeGeometries`로 한 메시(같은 skeleton, 인스턴스마다 `SkeletonUtils.clone`), `MeshStandardMaterial` 하나에 `onBeforeCompile`로
+- [X] T008 [US1] `src/client/room/room3d/Character.tsx`(RemoteAvatar의 `Avatar`를 대체): `characters.glb`의 `body` + `hair-N` 메시를 `mergeGeometries`로 한 메시(같은 skeleton, 인스턴스마다 `SkeletonUtils.clone`), `MeshStandardMaterial` 하나에 `onBeforeCompile`로
   정점 색 R → 칸·구역 번호 → (윗옷 모양의 구역 매핑) → `uniform vec3 palette[N]`, G → 따뜻한 AO(style-guide: k = 0.5 + 0.5·ao^0.8, 초록 k^1.2·파랑 k^1.3), B → 무늬 세기, 눈은 AO 없음. 거칠기 0.6·금속 0.
   같은 모습 조합의 merged 지오메트리는 캐시해서 나눠 쓴다. 동작은 `characters.glb`에서 이동 4개(Idle·Walk·Run·Jump)와 경기장 Stance만 먼저 연결(나머지는 US2). 그림자 받기·드리우기(`shadowed`).
-  파일을 못 받으면 3D 방은 이름표만 보이고 계속 쓸 수 있다(Edge Case). 파일이 하나라 FR-025의 "내 것 먼저"는 방 모델보다 먼저 받는 것으로 지킨다(`useGLTF.preload`).
-- [ ] T009 [US1] FR-042 삭제: `public/assets/characters/char-0*.glb` 8개, `CREDITS.md`의 그 행, `scripts/fetch-assets.sh`·`scripts/assets.sha256`의 캐릭터 줄, `identity.ts`의 `AVATAR_IDS`·`AVATAR_SKINS`·`avatarFor`, `paintSkin`, `AVATAR_SCALE`(새 캐릭터는 UNITS로 맞춘 크기), 클라이언트 상태의 `avatarId`(→ `look`). `CREDITS.md`에 새 파일 행(스크립트·명령).
+  파일을 못 받으면 3D 방은 이름표만 보이고 계속 쓸 수 있다(Edge Case, `Character` 안의 작은 오류 경계, E2E `us2-fallback` "005"). 파일이 하나라 FR-025의 "내 것 먼저"는 방 모델보다 먼저 받는 것으로 지킨다(`useGLTF.preload`).
+- [X] T009 [US1] FR-042 삭제: `public/assets/characters/char-0*.glb` 8개, `CREDITS.md`의 그 행, `scripts/fetch-assets.sh`·`scripts/assets.sha256`의 캐릭터 줄, `identity.ts`의 `AVATAR_IDS`·`AVATAR_SKINS`·`avatarFor`, `paintSkin`, `AVATAR_SCALE`(새 캐릭터는 UNITS로 맞춘 크기), 클라이언트 상태의 `avatarId`(→ `look`). `CREDITS.md`에 새 파일 행(스크립트·명령).
   `tests/e2e/scene-budget.spec.ts`의 `AVATAR_DRAWS`를 1로(주석도 "새 캐릭터 1번"으로).
   E2E·단위 테스트에서 `avatarId`를 쓰는 곳을 `look`으로. `npm run typecheck`·`lint`·`test`·E2E 전부 통과.
 - [ ] T010 [US1] 시각 확인과 기준 화면: 개발 서버, 2D 참가자 4명 + 3D 1명을 테마 3개 방에 넣고 `move` 훅으로 배치해 데스크톱·휴대폰 3D를 찍는다. `tests/e2e/visual.spec.ts`에 5명 첫 화면 기준 화면(FR-040 첫 줄, 003 FR-013 방식으로 `test-results/visual/`).
-  얼굴 밝기(003 SC-002)·옷 색 구분을 확인해 적는다. 머지 뒤 007 세션(`session_01UR8JdJaxAV3NbdwadWGJcc`)에 "캐릭터 GLB가 main에 있음, AVATAR_DRAWS=1"을 알린다.
+  얼굴 밝기(003 SC-002)·옷 색 구분을 확인해 적는다. 머지 뒤 007 세션(지금 `session_01UR8JdGpm5XV4GfSnneQQcw`)에 "새 캐릭터가 화면에 붙음, AVATAR_DRAWS=1"을 알린다. GLB가 main에 들어온 것(PR #128)은 2026-12-02에 알렸다.
 
+- 결과(2026-12-02, T007~T009): 프로토콜 v4(`look` 8칸, `stance`), `contracts/websocket.md`, 001·004 예시 `"v": 4`·`look`. `holdSmash`가 받아들였는지 돌려준다(모으기 stance용).
+  `Character.tsx`: 몸 + 그 사람의 머리를 `mergeGeometries`로 합친 SkinnedMesh 하나(머리 모양마다 지오메트리 공유), 재질은 사람마다 하나(셰이더 프로그램은 three가 공유).
+  이동 클립은 지금 파일의 Idle·Walk·Run·Jump(나머지는 US2). Quaternius 8개·CREDITS 행·`fetch-assets.sh`·`assets.sha256`의 캐릭터 줄·`AVATAR_SKINS`·`avatarFor`·`paintSkin` 삭제.
+  로컬 E2E: `scene-budget`(모바일, AVATAR_DRAWS 1) 통과, `visual` SC-002 머리 밝기/화면 카페 161/163, 도서관 122/120, 정원 182/189(데스크톱), `us1-move` 통과.
+  T010: `visual.spec.ts` `room3d-five`(2D 4명 + 3D 1명, 카페). 시각 확인 스크립트로 데스크톱·휴대폰을 찍어 다섯 모습이 구별됨을 봄. 이동 직후 `move`는 서버 속도 검사에 걸려 4초 기다린 뒤 배치한다.
 **Checkpoint**: 방에서 새 캐릭터가 걷고 뛴다. 경기장 기술은 아직 Stance·Jab·Hurt 정도.
 
 ---
@@ -111,7 +116,9 @@
   맞기 HurtLight·HurtHeavy(v2 Hurt)·AirHurt·Fly·Bounce·Tech·KO·GetUp / 건설 Place / 006 LowKick·AirJab·Push·Rise·LowSweep·Launcher·Sweep·AirSmash·AirLauncher·Spike·Dash·Quake·GuardPush·Burst. v2의 Jump는 JumpUp·Air·Land로 나눈다.
   공격 클립은 active 키 → recover 키 두 구간만(길이는 런타임에 늘림), 키를 넣은 채널만 내보내 `characters.glb` 전체 ≤ 0.55MB(FR-020). `tests/scripts/character-clips.test.ts`: `characters.glb`의 동작 이름 집합 = `CLIPS`. 실패 확인.
   기술마다 활성 자세를 한 장씩 찍어 보고 품질을 맞춘다(관절 꺾임·손 관통 없음).
-- [ ] T012 [US2] `src/client/brawl/store.ts`: `stance` 메시지를 받아 참가자별 자세 시각을 둔다. 마지막 `swing`·맞음·`landed.end`·넉아웃·다시 서기를 참가자별로 pose 입력으로 모은다. `tests/client/brawl-store.test.ts`에 더함 먼저. 실패 확인.
+- [ ] T012 [US2] `src/client/brawl/store.ts`: `stance` 메시지를 받아 참가자별 자세 시각을 둔다.
+  서버는 다시 서기·경기장 초기화·다시 들어오기(`newFighter`)와 넉아웃 중 입력 무시로 `guard_off` 없이 방어를 끈다(PR #132 리뷰): store는 `respawned`·`arena_reset`·경기장을 나갈 때 그 사람의 stance를 지우고,
+  `poseOf`는 마지막 넉아웃보다 오래된 stance를 무시한다. `contracts/websocket.md` `stance`에도 적는다. 둘 다 테스트 먼저. 마지막 `swing`·맞음·`landed.end`·넉아웃·다시 서기를 참가자별로 pose 입력으로 모은다. `tests/client/brawl-store.test.ts`에 더함 먼저. 실패 확인.
 - [ ] T013 [US2] `Character.tsx`: 매 프레임 `poseOf` → 클립 바꾸기(blendMs, 맞는 동작은 바로), 공격·기술은 `action.time = 단계 진행률 × 구간 길이`로 직접 놓아 조정표 길이를 따른다(믹서 시간에 맡기지 않음). 공중 반복·날아가기 반복.
   내 아바타와 다른 참가자 모두 같은 경로. 개발 빌드 테스트 훅에 참가자별 `{clip, phase}`를 더한다(헌법 IV, `installTestHooks`).
 - [ ] T014 [US2] `tests/e2e/us2-character-moves.spec.ts`(브라우저 2개, 3D): 잽 1·2·3타, 강펀치 모으기·놓기, 던지기, 방어, 구르기, 맞기(움찔·날아가기)마다 양쪽 화면 훅에서 같은 `{clip, phase}`. 실패 확인 뒤 통과.
@@ -132,7 +139,7 @@
   `Character.tsx`가 거리마다 LOD 메시를 바꾸고(같은 skeleton), 25m 밖은 믹서를 1/15초마다 갱신. 저사양 판단은 004의 굵은 포인터(`pointer: coarse`).
 - [ ] T017 [US3] `tests/e2e/characters-perf.spec.ts`(모바일 프로젝트): 20명 방(브라우저 1개 + 2D 가짜 참가자 19, 테스트 훅 `move`로 배치)에서 `renderer.info` 캐릭터 그리기 ≤ 20, 장면 ≤ 150, 삼각형 합 ≤ budget, CDP CPU 4배에서 10초 동안 캐릭터 갱신 p95 ≤ 4ms,
   훅으로 거리를 바꿔 LOD 단계·갱신 주기. `perf.spec.ts`에 20명 방 첫 로드(Fast 4G 10초, FR-025). 실패 확인 뒤 통과. CI 15분 상한을 넘으면 007 R7처럼 E2E를 나눈다.
-- [ ] T018 [US3] 007 `PerfOverlay.tsx`(007 T008)가 main에 있으면 캐릭터 갱신 ms 한 줄만 더한다(따로 만들지 않음). 없으면 007 세션에 필요한 값을 알리고 기다린다.
+- [ ] T018 [US3] 007 `?perf`(`room3d/perf.ts`·Scene `PerfProbe`, 007 T008)에 캐릭터 갱신 ms 한 줄만 더한다(따로 만들지 않음). 
   미리보기 배포를 운영자 휴대폰(또는 저사양 기준기기)으로 열어 20명 장면 평균·1% 낮은 fps를 적는다(SC-005, 실기기가 없으면 그 사실을 적는다).
 
 ---
@@ -161,7 +168,7 @@
 
 - Phase 1 → Phase 2(T002·T003·T005·T006 병렬, T004는 T003 뒤) → US1(T007 → T008 → T009 → T010) → US2·US3·US4.
 - US2는 T011(클립) → T012 → T013 → T014. US3의 T015·T016은 US2와 병렬, T017은 T013 뒤(갱신 시간에 기술 동작 포함). US4는 US1 뒤 언제든.
-- 외부: T018은 007 T008(`PerfOverlay`)에 기댄다. T010 머지가 007 Phase 7(그림자 bias)의 시작 조건이다.
+- 외부: T018은 007 T008(`?perf`, main에 있음)을 쓴다. T010 머지가 007 Phase 7(그림자 bias)의 시작 조건이다.
 
 ## PR 나누기 (작게)
 
