@@ -124,12 +124,15 @@ test('SC-001: list → room → first move within 10 s on 4G; the first 3D asset
   expect(assetBytes).toBeLessThanOrEqual(3 * 1024 * 1024);
 });
 
-// 007 spec "경기장 입장", T023: a production build has no test hook, so the page's own socket walks to the seed room's entrance
+// 007 spec "경기장 입장", T023: a production build has no test hook, so the page's own socket walks to the entered room's entrance
 // cell in 1 m steps at 5 m/s (under the server's 8 m/s check), as walking there would, and the probe watches the main pass until
 // a draw carries the arena floor's blocks (the island is in the same group, drawn in the same frame). Returns the ms from the
 // step onto the entrance.
 async function enterArena(page: Page): Promise<number> {
-  const [ex, , ez] = THEMES.cafe.arenaEntrance;
+  // The room the list opened is the newest, of any theme (PR #134 review): its own entrance.
+  const id = new URL(page.url()).pathname.split('/').at(-1);
+  const { themeId } = (await (await page.request.get(`${PREVIEW}/api/rooms/${id}`)).json()) as { themeId: keyof typeof THEMES };
+  const [ex, , ez] = THEMES[themeId].arenaEntrance;
   const floor = makeArena(TUNING).defaultBlocks.length;
   type W = { __ws: WebSocket };
   const walk = (p: number[]) => page.evaluate((p) => (window as unknown as W).__ws.send(JSON.stringify({ t: 'move', p, r: 0, a: 'walk' })), p);

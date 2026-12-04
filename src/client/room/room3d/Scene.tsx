@@ -11,7 +11,7 @@ import { Euler, Object3D, Vector3, type DirectionalLight, type HemisphereLight, 
 import type { BrawlMessage } from '../../../core/brawl/brawl-session.ts';
 import { facingDir } from '../../../core/brawl/knockback.ts';
 import { inArena } from '../../../core/brawl/arena.ts';
-import { skyMesh } from './map/sky.ts';
+import { sceneryMesh, skyMesh } from './map/sky.ts';
 import type { Pose } from '../../../core/room-session.ts';
 import { THEMES, type Bounds, type Look, type RoomObject, type Vec3 } from '../../../core/themes.ts';
 import { t } from '../../i18n/t.ts';
@@ -109,7 +109,7 @@ export default memo(function Scene({ store, move, brawl }: { store: RoomStore; m
           {/* 007 FR-011: in the arena its own sky; the room's sky stays while I watch a match from the room. */}
           <color attach="background" args={[armed ? look.arena.horizon : look.sky]} />
           {look.kind === 'outdoor' && <fog attach="fog" args={[armed ? look.arena.horizon : look.sky, look.fog.near, look.fog.far]} />}
-          <Sky arena={look.arena} visible={armed} />
+          <Sky look={look} visible={armed} />
           {/* Ecctrl pushes its float spring once per rendered frame, so physics steps once per frame too, at most 1/30 s:
               several fixed steps per frame bounce, and one long step blows the spring up. A slow device runs in slow motion. */}
           <Physics paused>
@@ -241,9 +241,15 @@ function Lights({ look, area }: { look: Look; area: Bounds }) {
 }
 
 // Kept mounted, so entering the arena compiles nothing new after the first time.
-function Sky({ arena, visible }: { arena: Look['arena']; visible: boolean }) {
-  const sky = useMemo(() => skyMesh(arena), [arena]);
-  return <primitive object={sky} visible={visible} />;
+function Sky({ look, visible }: { look: Look; visible: boolean }) {
+  const fogFar = look.kind === 'outdoor' ? look.fog.far : undefined;
+  const [sky, scenery] = useMemo(() => [skyMesh(look.arena), sceneryMesh(look.arena, fogFar)], [look.arena, fogFar]);
+  return (
+    <group visible={visible}>
+      <primitive object={sky} />
+      <primitive object={scenery} />
+    </group>
+  );
 }
 
 // Floor plus walls on the theme bounds, so physics keeps me inside the area the server accepts. Indoor themes show those walls;
