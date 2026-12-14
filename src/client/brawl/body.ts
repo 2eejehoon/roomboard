@@ -33,6 +33,7 @@ export type Impact = {
   guarded: boolean;
   tumble: number; // radians about the body's side axis
   kind: SparkKind; // the struck move's spark (LOOKS.hit.kinds)
+  grow: number; // the spark's size by the combo so far: 1 for a first or guarded hit, more per real hit (LOOKS.comboHit.grow)
   combo: { n: number; pop: number } | null; // "N HIT" over the body: the count and 0..1 of its pop-in, null when none shows
   shock: number | null; // 0..1 progress of a floor bounce's ring, null when none shows
 };
@@ -44,6 +45,7 @@ export const still: Impact = {
   guarded: false,
   tumble: 0,
   kind: 'light',
+  grow: 1,
   combo: null,
   shock: null,
 };
@@ -55,19 +57,22 @@ export function impactOf(f: FighterView | undefined, now: number): Impact {
   if (!hit || now < hit.at) return { ...still, tumble: tumbleOf(f, now), shock: shockOf(f, now) };
   const stopEnd = hit.at + hit.hitstopMs;
   const after = now - stopEnd;
+  const kind = sparkOf(hit.move);
+  const K = H.kinds[kind];
   const k = hit.guarded ? 1 - TUNING.guard.reduction : 1;
-  const flash = (after < 0 ? 1 : Math.max(0, 1 - after / H.flashMs)) * k;
+  const flash = (after < 0 ? 1 : Math.max(0, 1 - after / K.flashMs)) * k;
   const amount = Math.min(H.squashMax, H.squashBase + hit.s * H.squashPerStrength) * k;
   // Held flat through the hitstop, then a damped jelly wobble back to round.
-  const squash = after < 0 ? amount : after < H.wobbleMs ? amount * Math.cos(2 * Math.PI * H.wobbleHz * (after / 1000)) * (1 - after / H.wobbleMs) : 0;
-  const sparkT = (now - hit.at) / H.sparkMs;
+  const squash = after < 0 ? amount : after < K.wobbleMs ? amount * Math.cos(2 * Math.PI * H.wobbleHz * (after / 1000)) * (1 - after / K.wobbleMs) : 0;
+  const sparkT = (now - hit.at) / K.sparkMs;
   return {
     flash,
     squash: round(squash),
     spark: sparkT < 1 ? sparkT : null,
     guarded: hit.guarded,
     tumble: tumbleOf(f, now),
-    kind: sparkOf(hit.move),
+    kind,
+    grow: growOf(hit),
     combo: comboOf(hit, now),
     shock: shockOf(f, now),
   };
@@ -85,6 +90,12 @@ function comboOf(hit: NonNullable<FighterView['hit']>, now: number): Impact['com
   const C = LOOKS.comboHit;
   if (hit.guarded || hit.real < C.from || now >= hit.at + hit.hitstopMs + hit.stunMs + C.lingerMs) return null;
   return { n: hit.real, pop: Math.min(1, (now - hit.at) / C.popMs) };
+}
+
+// Every real hit after the first grows the spark, so a string builds toward its finisher. A guarded hit counts nothing.
+function growOf(hit: NonNullable<FighterView['hit']>): number {
+  const C = LOOKS.comboHit;
+  return hit.guarded ? 1 : round(Math.min(C.growMax, 1 + C.grow * (hit.real - 1)));
 }
 
 // A floor bounce (launch cause 'bounce') sends a ring along the floor from its start.

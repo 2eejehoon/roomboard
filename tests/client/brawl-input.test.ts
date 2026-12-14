@@ -51,10 +51,10 @@ describe('brawl input', () => {
     i.press('jab');
     i.press('jab');
     expect(sent).toEqual([{ t: 'skill', k: 'jab', d: 'none', nonce: 's1' }]);
-    server = 1349;
-    vi.advanceTimersByTime(349);
+    server = 1289;
+    vi.advanceTimersByTime(289);
     expect(sent).toHaveLength(1);
-    server = 1350;
+    server = 1290;
     vi.advanceTimersByTime(1);
     expect(sent).toEqual([
       { t: 'skill', k: 'jab', d: 'none', nonce: 's1' },

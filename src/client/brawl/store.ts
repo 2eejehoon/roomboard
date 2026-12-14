@@ -31,6 +31,8 @@ export type BrawlState = {
   // Local time the last hit strong enough to shake arrived (FR-023), and the last finisher (LOOKS.finish).
   shakeAt: number;
   finishAt: number;
+  // How big that finisher lands (finishPower), scaling its view kick and shake.
+  finishPower: number;
   // FR-007: until when (server time) my jump is a chase jump, after a launcher of mine really launched someone.
   chaseUntil: number;
   // US4: the running match, and the last one's ranks until the next starts (FR-027).
@@ -44,7 +46,7 @@ type Entry =
   | { kind: 'end'; ranks: NonNullable<BrawlState['result']> };
 export type LogEntry = { id: number } & Entry;
 
-export const initialBrawl: BrawlState = { offset: null, fighters: {}, blocks: [], readyAt: 0, stunUntil: 0, log: [], shakeAt: -Infinity, finishAt: -Infinity, chaseUntil: 0, match: null, result: null };
+export const initialBrawl: BrawlState = { offset: null, fighters: {}, blocks: [], readyAt: 0, stunUntil: 0, log: [], shakeAt: -Infinity, finishAt: -Infinity, finishPower: 1, chaseUntil: 0, match: null, result: null };
 const LOG_SIZE = 5;
 const logged = (s: BrawlState, ...entries: Entry[]): LogEntry[] => {
   let id = s.log.at(-1)?.id ?? 0;
@@ -87,13 +89,19 @@ export const stopped = (s: BrawlState, peerId: string, local: number) => serverN
 export function shakeOffset(s: BrawlState, local: number, on: boolean): number {
   const k = 1 - (local - s.shakeAt) / LOOKS.shake.durationMs;
   const f = 1 - (local - s.finishAt) / LOOKS.finish.durationMs;
-  return on ? Math.max(k > 0 && k <= 1 ? LOOKS.shake.amplitude * k : 0, f > 0 && f <= 1 ? LOOKS.finish.shake * f : 0) : 0;
+  return on ? Math.max(k > 0 && k <= 1 ? LOOKS.shake.amplitude * k : 0, f > 0 && f <= 1 ? LOOKS.finish.shake * s.finishPower * f : 0) : 0;
 }
 
 // How many degrees the view narrows now after a finisher: the full kick at once, easing back over durationMs. 0 with shaking off.
 export function fovKick(s: BrawlState, local: number, on: boolean): number {
   const f = 1 - (local - s.finishAt) / LOOKS.finish.durationMs;
-  return on && f > 0 && f <= 1 ? LOOKS.finish.fovKick * f * f : 0;
+  return on && f > 0 && f <= 1 ? LOOKS.finish.fovKick * s.finishPower * f * f : 0;
+}
+
+// How big a finisher lands: by the most real hits it ended (LOOKS.finish.power), so a long string ends in the biggest kick.
+export function finishPower(real: number): number {
+  const P = LOOKS.finish.power;
+  return Math.round(Math.min(P.max, Math.max(P.min, P.base + P.perHit * real)) * 100) / 100;
 }
 
 // The moves that end a string with a big hit: their spark is heavy and they kick the view (LOOKS.finish).
@@ -134,11 +142,13 @@ export function applyBrawl(s: BrawlState, msg: ServerMessage, received: number, 
       const log = logged(next, ...msg.hits.map((h) => ({ kind: 'hit' as const, peerId: h.peerId, by: msg.peerId, damage: h.damage })));
       const shakeAt = msg.hits.some((h) => h.launch.s >= LOOKS.shake.strengthFrom) ? received : s.shakeAt;
       const landed = msg.hits.some((h) => !h.guarded);
-      const finishAt = landed && FINISHERS.includes(msg.move) ? received : s.finishAt;
+      const finished = landed && FINISHERS.includes(msg.move);
+      const finishAt = finished ? received : s.finishAt;
+      const power = finished ? finishPower(Math.max(...msg.hits.filter((h) => !h.guarded).map((h) => h.real))) : s.finishPower;
       // The server opens the chase only for a launch that is not a relaunch; a relaunched jump is simply ignored there.
       const chaseUntil = msg.peerId === me && landed && LAUNCHERS.includes(msg.move) ? msg.at + TUNING.chase.windowMs : s.chaseUntil;
       const stunUntil = Math.max(s.stunUntil, ...msg.hits.filter((h) => h.peerId === me).map((h) => msg.at + h.stunMs));
-      return { ...next, fighters, log, shakeAt, finishAt, chaseUntil, stunUntil, readyAt: msg.peerId === me ? msg.readyAt : s.readyAt };
+      return { ...next, fighters, log, shakeAt, finishAt, finishPower: power, chaseUntil, stunUntil, readyAt: msg.peerId === me ? msg.readyAt : s.readyAt };
     }
     case 'launch':
       return {

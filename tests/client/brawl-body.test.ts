@@ -100,11 +100,14 @@ describe('brawl store: pose events (005 T012)', () => {
 describe('the struck body (impactOf)', () => {
   const f = (s: number, guarded = false) => apply([swing(s, guarded)]).fighters.b as FighterView;
 
+  // The fixture's smash strikes heavy (sparkOf), so its flash, wobble and spark run the heavy kind's times.
+  const K = H.kinds.heavy;
+
   it('white through the hitstop, then fading over flashMs', () => {
     expect(impactOf(f(10), 999).flash).toBe(0);
     expect(impactOf(f(10), 1030).flash).toBe(1);
-    expect(impactOf(f(10), 1060 + H.flashMs / 2).flash).toBeCloseTo(0.5);
-    expect(impactOf(f(10), 1060 + H.flashMs).flash).toBe(0);
+    expect(impactOf(f(10), 1060 + K.flashMs / 2).flash).toBeCloseTo(0.5);
+    expect(impactOf(f(10), 1060 + K.flashMs).flash).toBe(0);
   });
 
   it('squashed by strength (capped) through the hitstop, wobbling back to round after wobbleMs', () => {
@@ -117,7 +120,7 @@ describe('the struck body (impactOf)', () => {
       after.some((x) => x < 0),
       'it overshoots into a stretch',
     ).toBe(true);
-    expect(impactOf(f(25), 1060 + H.wobbleMs).squash).toBe(0);
+    expect(impactOf(f(25), 1060 + K.wobbleMs).squash).toBe(0);
   });
 
   it('a guarded hit flashes and squashes less, and its spark is the guard colour', () => {
@@ -128,8 +131,8 @@ describe('the struck body (impactOf)', () => {
 
   it('a spark from the hit for sparkMs', () => {
     expect(impactOf(f(10), 1000).spark).toBe(0);
-    expect(impactOf(f(10), 1000 + H.sparkMs / 2).spark).toBeCloseTo(0.5);
-    expect(impactOf(f(10), 1000 + H.sparkMs).spark).toBeNull();
+    expect(impactOf(f(10), 1000 + K.sparkMs / 2).spark).toBeCloseTo(0.5);
+    expect(impactOf(f(10), 1000 + K.sparkMs).spark).toBeNull();
   });
 
   it('only a launch that flies tumbles: one turn over tumbleMs from launch.t, none while held', () => {
@@ -144,6 +147,7 @@ describe('the struck body (impactOf)', () => {
       guarded: false,
       tumble: 0,
       kind: 'light',
+      grow: 1,
       combo: null,
       shock: null,
     });
@@ -175,6 +179,24 @@ describe('hit looks per move, the combo counter and the floor bounce', () => {
     expect(impactOf(b, 1000 + 60 + 300 + C.lingerMs - 1).combo).toMatchObject({ n: 2 });
     expect(impactOf(b, 1000 + 60 + 300 + C.lingerMs).combo).toBeNull();
     expect(impactOf(apply([hitBy('jab2', 2, true)]).fighters.b, 1010).combo).toBeNull();
+  });
+
+  // "단순 타격은 빠르고 짧게 큰기술을 위한 콤보 느낌으로": a jab flashes and sparks for a moment, a finisher holds.
+  it('a light hit flashes, wobbles and sparks shorter than a finisher', () => {
+    const { light, heavy } = H.kinds;
+    expect([light.flashMs, light.wobbleMs, light.sparkMs]).toEqual([60, 220, 150]);
+    for (const k of ['flashMs', 'wobbleMs', 'sparkMs'] as const) expect(light[k], k).toBeLessThan(heavy[k]);
+    const jab = apply([hitBy('jab1', 1)]).fighters.b;
+    expect(impactOf(jab, 1000 + light.sparkMs - 1).spark).not.toBeNull();
+    expect(impactOf(jab, 1000 + light.sparkMs).spark).toBeNull();
+    expect(impactOf(apply([hitBy('jab3', 1)]).fighters.b, 1000 + light.sparkMs).spark).not.toBeNull();
+  });
+
+  it('the spark grows by grow per real hit up to growMax, never on a guard', () => {
+    const grow = (real: number, guarded = false) => impactOf(apply([hitBy('jab2', real, guarded)]).fighters.b, 1010).grow;
+    expect([1, 2, 3, 4, 8].map((n) => grow(n))).toEqual([1, 1.12, 1.24, 1.36, 1.7]);
+    expect(grow(20)).toBe(LOOKS.comboHit.growMax);
+    expect(grow(4, true)).toBe(1);
   });
 
   it('a floor bounce rings for durationMs from its launch', () => {

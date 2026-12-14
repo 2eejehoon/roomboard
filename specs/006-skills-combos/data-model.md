@@ -38,12 +38,12 @@ spec의 이름 ↔ 코드 키. 값은 spec과 research R8의 초기값이다. 00
 
 | id | 입력 | height | area | 피해 | base | growth | 각도 | reach | cooldownMs | combo | tier | cost |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| `jab1`·`jab2`·`jab3` | 약(땅, 004) | high | line | 004 | 004 | 004 | 004 | 1.2 | 350 | true | 0 | |
-| `lowKick` | 아래 + 약(땅) | low | line | 4 | 1.5 | 0.2 | 0 | 1.2 | 350 | true | 0 | |
-| `airJab` | 약·아래 + 약(공중) | mid | line | 3 | 1 | 0.1 | 0 | 1.2 | 350 | true | 0 | |
-| `push` | 앞 + 약(분기) | mid | line | 6 | 5 | 0.7 | 20 | 1.2 | 350 | true | 0 | |
-| `rise` | 위 + 약(분기) | mid | line | 5 | 4 | 0.5 | 80 | 1.2 | 350 | true | 0 | |
-| `lowSweep` | 아래 + 약(분기) | low | line | 5 | 3 | 0.4 | 10 | 1.2 | 350 | true | 0 | |
+| `jab1`·`jab2`·`jab3` | 약(땅, 004) | high | line | 004 | 004 | 004 | 004 | 1.2 | 290 | true | 0 | |
+| `lowKick` | 아래 + 약(땅) | low | line | 4 | 1.5 | 0.2 | 0 | 1.2 | 290 | true | 0 | |
+| `airJab` | 약·아래 + 약(공중) | mid | line | 3 | 1 | 0.1 | 0 | 1.2 | 290 | true | 0 | |
+| `push` | 앞 + 약(분기) | mid | line | 6 | 5 | 0.7 | 20 | 1.2 | 290 | true | 0 | |
+| `rise` | 위 + 약(분기) | mid | line | 5 | 4 | 0.5 | 80 | 1.2 | 290 | true | 0 | |
+| `lowSweep` | 아래 + 약(분기) | low | line | 5 | 3 | 0.4 | 10 | 1.2 | 290 | true | 0 | |
 | `smash` | 강(땅, 004) | mid | line | 004 | 004 | 004 | 004 | 1.4 | 800 | cancelOnly | 1 | |
 | `airSmash` | 강(공중) | mid | line | 10 | 5 | 0.9 | 30 | 1.4 | 800 | true | 1 | |
 | `launcher` | 위 + 강(땅) | mid | line | 8 | 5 | 0.6 | 85 | 1.4 | 800 | true | 1 | |

@@ -1,6 +1,6 @@
 // The brawl tuning table (FR-030, data-model.md "조정표"): every number the rules use. Core functions take it as an argument.
 // 006 adds height, area, combo, tier and cost (data-model "기술 표"). combo: 'cancelOnly' gives combo hitstun only when cancelled into.
-const weak = { reach: 1.2, cooldownMs: 350, combo: true, tier: 0 } as const;
+const weak = { reach: 1.2, cooldownMs: 290, combo: true, tier: 0 } as const;
 const strong = { reach: 1.4, cooldownMs: 800, combo: true, tier: 1 } as const;
 const jab = { damage: 3, base: 1, growth: 0.1, angleDeg: 0, ...weak, height: 'high', area: 'line' } as const;
 const launch = { damage: 8, base: 5, growth: 0.6, angleDeg: 85, ...strong, height: 'mid', area: 'line' } as const;

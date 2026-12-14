@@ -12,7 +12,7 @@ spec의 이름 ↔ 코드 키. 값은 spec과 research R12의 초기값이다. �
 |---|---|---|
 | 기술 표(피해·기본 넉백·넉백 성장·각도) | `skills.{jab1, jab2, jab3, smash, throw}.{damage, base, growth, angleDeg}` | spec "맨손 기술" 표. 강펀치 `damage`는 `[12, 22]` |
 | 던지기 위쪽 각도 | `skills.throw.angleDeg` | 45(R12) |
-| 닿는 거리, 다시 쓰기 시간 (FR-012) | `skills.*.reach`, `skills.*.cooldownMs`, `reachSlack` | R12(잽 1.2 m·350 ms, 강펀치 1.4 m·800 ms, 던지기 1.0 m·600 ms, 여유 0.3 m) |
+| 닿는 거리, 다시 쓰기 시간 (FR-012) | `skills.*.reach`, `skills.*.cooldownMs`, `reachSlack` | R12(잽 1.2 m·290 ms(처음 350, 잽을 빠르게 하려고 줄임: 잽 + 최소 타격 정지 320 > 경직 상한 300, 막타 뒤 150 + 290 = 440 > 4타 경직 437이 그대로 서는 가장 짧은 값), 강펀치 1.4 m·800 ms, 던지기 1.0 m·600 ms, 여유 0.3 m) |
 | 몸무게, 몸무게 기준(FR-002의 100) | `weight`, `weightBase` | 100, 100 |
 | 경직 계수, 경직 상한 | `hitstunMsPerStrength`, `hitstunMaxMs` | 40 ms, 300 ms |
 | 방어 감소율·각도 | `guard.reduction`, `guard.arcDeg` | 0.8, 120 |

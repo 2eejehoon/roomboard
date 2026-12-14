@@ -56,7 +56,7 @@ describe('BrawlSession: jab, flight, landing (FR-031, R2, R4)', () => {
       step: 1,
       at: 20_000,
       hitstopMs: 35,
-      readyAt: 20_000 + 35 + 350,
+      readyAt: 20_000 + 35 + 290,
       // r is kept to 2 decimals (1.57), so the push is a hair off +x. A jab is a combo move (006 FR-010): 600 ms.
       // Gauge: 3% dealt × 2 for a, × 3 for b (FR-017).
       gauge: 6,
@@ -80,7 +80,7 @@ describe('BrawlSession: jab, flight, landing (FR-031, R2, R4)', () => {
     const s = await duel();
     await send(s, 'b', { t: 'move', p: [34.5, 1, 4.5], r: 0, a: 'walk' }, 15_000);
     const [swing] = msgs(await send(s, 'a', { t: 'skill', k: 'jab' }, 20_000), 'b', 'swing');
-    expect(swing).toMatchObject({ hits: [], hitstopMs: 0, readyAt: 20_350 });
+    expect(swing).toMatchObject({ hits: [], hitstopMs: 0, readyAt: 20_290 });
   });
 
   it('while flying, b moves are ignored (no peer_moved, no exit) and the landing comes as an event', async () => {
@@ -268,11 +268,11 @@ describe('BrawlSession: counter window (US1-7)', () => {
     expect(s.participant('b')!.fighter!.stunUntil).toBeLessThanOrEqual(swing.readyAt - 80);
   });
 
-  it('a lone jab is a combo move: the combo hitstun 600, and readyAt 385 (006 FR-012)', async () => {
+  it('a lone jab is a combo move: the combo hitstun 600, and readyAt 325 (006 FR-012)', async () => {
     const s = await duel();
     const [swing] = msgs(await send(s, 'a', { t: 'skill', k: 'jab' }, 20_000), 'a', 'swing');
     expect(swing.hits[0]).toMatchObject({ stunMs: TUNING.combo.stunMaxMs, real: 1 });
-    expect(swing.readyAt).toBe(20_385);
+    expect(swing.readyAt).toBe(20_325);
   });
 
   it('guard in front cuts the jab to 0.212; a throw goes through the guard', async () => {

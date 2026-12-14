@@ -153,9 +153,13 @@ function drive(r: Rig, { f, now, arena }: ReturnType<BodySource>, a: Pose['a']) 
 function showCombo(el: HTMLSpanElement, c: Impact['combo']) {
   el.style.display = c ? 'inline' : 'none';
   if (!c) return;
+  const C = LOOKS.comboHit;
   const text = `${c.n} HIT`;
   if (el.textContent !== text) el.textContent = text;
-  el.style.transform = `scale(${1 + (1 - c.pop) * 0.6})`;
+  // The count grows with the string and runs hot near its end; each new hit pops it in big.
+  const size = Math.min(C.textMax, 1 + C.textGrow * (c.n - C.from));
+  el.style.transform = `scale(${size * (1 + (1 - c.pop) * 0.6)})`;
+  el.style.color = c.n >= C.hotFrom ? C.hotColor : C.color;
 }
 
 // The hit spark (LOOKS.hit): a four-point star that flares and shrinks, and a ring that spreads and fades, facing the camera.
@@ -188,7 +192,7 @@ function showSpark(g: Group, k: Impact) {
   if (k.spark === null) return;
   const p = k.spark;
   const K = LOOKS.hit.kinds[k.kind];
-  const size = k.guarded ? 0.7 : K.size;
+  const size = k.guarded ? 0.7 : K.size * k.grow;
   const grow = p < 0.25 ? p / 0.25 : 1 - (p - 0.25) / 0.75; // flare out, then shrink to nothing
   const streak = !k.guarded && (k.kind === 'up' || k.kind === 'down');
   g.position.y = 0.05 + (streak ? (k.kind === 'up' ? 1 : -1) * p * 0.5 : 0);
