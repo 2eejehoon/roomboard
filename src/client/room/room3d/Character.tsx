@@ -1,7 +1,7 @@
 // 005 FR-001·010·024, research R3: every avatar is the self-made character file. The body and the look's hair merge into one
 // skinned mesh under one material, so a character is one draw; the look's colours are a uniform array the shader picks from by
 // the slot number in the vertex colour's red channel (G: baked occlusion, B: blush or hair sheen).
-import { Billboard, useAnimations, useGLTF } from '@react-three/drei';
+import { Billboard, Html, useAnimations, useGLTF } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 import { Component, useEffect, useMemo, useRef, type ReactNode, type Ref, type RefObject } from 'react';
 import {
@@ -91,14 +91,25 @@ function Body({ look, a, body }: { look: Look; a: Pose['a']; body: BodySource })
   const move = useRef<Moved>({ a, aAt: 0, landAt: undefined, seen: false });
   const turn = useRef<Group>(null);
   const spark = useRef<Group>(null);
-  useFrame(() => drive({ scene, actions, playing, move, turn, spark }, body(), a));
+  const shock = useRef<Mesh<BufferGeometry, MeshBasicMaterial>>(null);
+  const combo = useRef<HTMLSpanElement>(null);
+  useFrame(() => drive({ scene, actions, playing, move, turn, spark, shock, combo }, body(), a));
   return (
-    <group ref={turn} position-y={MID}>
-      <group position-y={-MID}>
-        <primitive object={scene} scale={SCALE} />
+    <>
+      <group ref={turn} position-y={MID}>
+        <group position-y={-MID}>
+          <primitive object={scene} scale={SCALE} />
+        </group>
+        <Spark ref={spark} />
       </group>
-      <Spark ref={spark} />
-    </group>
+      <mesh ref={shock} rotation-x={-Math.PI / 2} position-y={0.03} visible={false}>
+        <ringGeometry args={[0.8, 1, 32]} />
+        <meshBasicMaterial color={LOOKS.shock.color} transparent depthWrite={false} toneMapped={false} />
+      </mesh>
+      <Html position={[0, 2.75, 0]} center>
+        <span ref={combo} style={{ display: 'none', whiteSpace: 'nowrap', fontWeight: 900, fontStyle: 'italic', fontSize: 22, color: LOOKS.comboHit.color, textShadow: '0 2px 0 #000, 0 0 6px #000' }} />
+      </Html>
+    </>
   );
 }
 
@@ -110,6 +121,8 @@ type Rig = {
   move: RefObject<Moved>;
   turn: RefObject<Group | null>;
   spark: RefObject<Group | null>;
+  shock: RefObject<Mesh<BufferGeometry, MeshBasicMaterial> | null>;
+  combo: RefObject<HTMLSpanElement | null>;
 };
 
 // One frame of a body (005 T013): poseOf picks the clip, a hit switches at once and the rest blends over blendMs. Attacks,
@@ -139,6 +152,25 @@ function drive(r: Rig, { f, now, arena }: ReturnType<BodySource>, a: Pose['a']) 
   r.scene.scale.set(SCALE * (1 + k.squash / 2), SCALE * (1 - k.squash), SCALE * (1 + k.squash / 2));
   if (r.turn.current) r.turn.current.rotation.x = k.tumble;
   if (r.spark.current) showSpark(r.spark.current, k);
+  if (r.shock.current) showShock(r.shock.current, k.shock);
+  if (r.combo.current) showCombo(r.combo.current, k.combo);
+}
+
+// The floor bounce's ring (LOOKS.shock): spreads from the feet and fades.
+function showShock(m: Mesh<BufferGeometry, MeshBasicMaterial>, p: number | null) {
+  m.visible = p !== null;
+  if (p === null) return;
+  m.scale.setScalar(LOOKS.shock.size * (0.2 + p));
+  m.material.opacity = (1 - p) * 0.9;
+}
+
+// "N HIT" (LOOKS.comboHit): pops in big and settles. Written straight to the element, so the counter never re-renders the scene.
+function showCombo(el: HTMLSpanElement, c: Impact['combo']) {
+  el.style.display = c ? 'inline' : 'none';
+  if (!c) return;
+  const text = `${c.n} HIT`;
+  if (el.textContent !== text) el.textContent = text;
+  el.style.transform = `scale(${1 + (1 - c.pop) * 0.6})`;
 }
 
 // The hit spark (LOOKS.hit): a four-point star that flares and shrinks, and a ring that spreads and fades, facing the camera.
@@ -157,23 +189,36 @@ function Spark({ ref }: { ref: Ref<Group> }) {
         <ringGeometry args={[0.85, 1, 24]} />
         <meshBasicMaterial color={H.ringColor} transparent depthWrite={false} toneMapped={false} />
       </mesh>
+      <mesh name="ring2">
+        <ringGeometry args={[0.9, 1, 24]} />
+        <meshBasicMaterial color={H.ringColor} transparent depthWrite={false} toneMapped={false} />
+      </mesh>
     </Billboard>
   );
 }
 
+// Each move's look (LOOKS.hit.kinds): the size and colour, a ring or none; up and down stretch the star into a streak along that way.
 function showSpark(g: Group, k: Impact) {
   g.visible = k.spark !== null;
   if (k.spark === null) return;
   const p = k.spark;
+  const K = LOOKS.hit.kinds[k.kind];
+  const size = k.guarded ? 0.7 : K.size;
   const grow = p < 0.25 ? p / 0.25 : 1 - (p - 0.25) / 0.75; // flare out, then shrink to nothing
+  const streak = !k.guarded && (k.kind === 'up' || k.kind === 'down');
+  g.position.y = 0.05 + (streak ? (k.kind === 'up' ? 1 : -1) * p * 0.5 : 0);
   for (const o of g.children as Mesh<BufferGeometry, MeshBasicMaterial>[]) {
     if (o.name === 'ray') {
-      o.scale.set(0.6 + grow * 0.8, grow * (k.guarded ? 0.6 : 1.2), 1);
+      // A streak keeps the upright ray long and thins the rest.
+      const long = streak && o.rotation.z === 0 ? 2.2 : streak ? 0.4 : 1;
+      o.scale.set((0.6 + grow * 0.8) * size, grow * (k.guarded ? 0.6 : 1.2) * size * long, 1);
       o.material.opacity = Math.min(1, grow * 1.5);
-      o.material.color.set(k.guarded ? LOOKS.hit.guardColor : LOOKS.hit.sparkColor);
+      o.material.color.set(k.guarded ? LOOKS.hit.guardColor : K.color);
     } else {
-      o.scale.setScalar(LOOKS.hit.sparkSize * (0.2 + p * 0.9));
-      o.material.opacity = (1 - p) * 0.9;
+      o.visible = k.guarded || K.ring || o.name === 'ring';
+      o.scale.setScalar(LOOKS.hit.sparkSize * size * (0.2 + p * (o.name === 'ring2' ? 1.4 : 0.9)));
+      o.material.opacity = (1 - p) * 0.9 * (K.ring || k.guarded ? 1 : 0.5);
+      o.material.color.set(k.guarded ? LOOKS.hit.guardColor : K.ring ? K.color : LOOKS.hit.ringColor);
     }
   }
 }

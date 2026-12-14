@@ -28,7 +28,7 @@ export const TUNING = {
   },
   area: { wideArcDeg: 180, lineHalfWidth: 0.5 },
   sidestep: { distance: 1, ms: 200 },
-  chase: { windowMs: 500, leadMs: 300 },
+  chase: { windowMs: 500, leadMs: 300, standoff: 0.5 },
   combo: {
     launches: 1,
     relaunchAngleDeg: 35,

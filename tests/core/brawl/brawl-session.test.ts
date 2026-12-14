@@ -1,6 +1,7 @@
 // T015: one channel's brawl through RoomSession, with a fake clock.
 import { describe, expect, it } from 'vitest';
-import { makeArena, startPoint } from '../../../src/core/brawl/arena.ts';
+import { buildGrid, makeArena, startPoint } from '../../../src/core/brawl/arena.ts';
+import { positionAt, simulate } from '../../../src/core/brawl/flight.ts';
 import { BrawlSession } from '../../../src/core/brawl/brawl-session.ts';
 import { newFighter } from '../../../src/core/brawl/fighter.ts';
 import { TUNING, type Tuning } from '../../../src/core/brawl/tuning.ts';
@@ -461,5 +462,99 @@ describe('RoomSession.resetArenas (FR-040, R10)', () => {
     s.connect('d');
     const [welcome] = msgs(await send(s, 'd', { t: 'join', v: 4, deviceKey: key(10) }, 21_100), 'd', 'welcome');
     expect(welcome.arena.blocks).toEqual([]);
+  });
+});
+
+describe('BrawlSession: the chase jump and the spike bounce (FR-007, FR-008, FR-009, R6)', () => {
+  // jab, jab, up + jab: the rise launcher lands on b.
+  async function risen() {
+    const s = await duel();
+    let now = 20_000;
+    let swing = msgs(await send(s, 'a', { t: 'skill', k: 'jab' }, now), 'b', 'swing')[0];
+    now = swing.readyAt;
+    swing = msgs(await send(s, 'a', { t: 'skill', k: 'jab' }, now), 'b', 'swing')[0];
+    now = swing.readyAt;
+    swing = msgs(await send(s, 'a', { t: 'skill', k: 'jab', d: 'up' }, now), 'b', 'swing')[0];
+    expect(swing).toMatchObject({ move: 'rise', hits: [{ peerId: 'b', guarded: false }] });
+    return { s, at: now, swing };
+  }
+
+  it('an air jump within 0.5 s of the launcher jumps from the ground toward where b will be 0.3 s later', async () => {
+    const { s, at, swing } = await risen();
+    const now = at + TUNING.chase.windowMs;
+    const [launch] = msgs(await send(s, 'a', { t: 'air', k: 'jump' }, now), 'b', 'launch');
+    expect(launch).toMatchObject({ peerId: 'a', at: now, launch: { t: now, s: 0, cause: 'chase' } });
+    const a = s.participant('a')!;
+    expect(a.fighter!.airJumps).toBe(TUNING.air.jumps - 1);
+    // The jump meets b: where a's flight is leadMs later is where b's is, within the rounding.
+    const T = TUNING.chase.leadMs / 1000;
+    const [p, v] = [launch.launch.p, launch.launch.v];
+    const meet = [p[0] + v[0] * T, p[1] + v[1] * T - (TUNING.gravity * T * T) / 2, p[2] + v[2] * T];
+    const bf = s.participant('b')!.fighter!.flight!;
+    expect(bf).toEqual(swing.hits[0].launch);
+    const there = positionAt(simulate(bf, buildGrid(arena, new Map()), arena, TUNING), bf, now + TUNING.chase.leadMs, TUNING);
+    // It arrives level with b, standoff metres short along the way across, so b is in front and in reach.
+    expect(Math.abs(meet[1] - there[1])).toBeLessThan(0.02);
+    expect(Math.abs(there[0] - meet[0] - TUNING.chase.standoff)).toBeLessThan(0.02);
+  });
+
+  it('one air jump per launcher: the same jump again, or at 501 ms, is no chase', async () => {
+    const late = await risen();
+    expect(msgs(await send(late.s, 'a', { t: 'air', k: 'jump' }, late.at + TUNING.chase.windowMs + 1), 'b', 'launch')).toEqual([]);
+    const { s, at } = await risen();
+    await send(s, 'a', { t: 'air', k: 'jump' }, at + 100);
+    expect(s.participant('a')!.fighter!).toMatchObject({ chaseUntil: 0, chaseTarget: null });
+  });
+
+  // rise, the chase jump, then down + smash where the jump meets b: a spike.
+  async function spiked() {
+    const { s, at } = await risen();
+    const jumpAt = at + 200;
+    await send(s, 'a', { t: 'air', k: 'jump' }, jumpAt);
+    const now = jumpAt + TUNING.chase.leadMs;
+    const [swing] = msgs(await send(s, 'a', { t: 'skill', k: 'smash', d: 'down' }, now), 'b', 'swing');
+    expect(swing).toMatchObject({ move: 'spike', hits: [{ peerId: 'b', guarded: false }] });
+    expect(swing.hits[0].launch.v[1]).toBeLessThan(0);
+    return { s, now };
+  }
+  // Runs the events in order, keeping what reached a about b.
+  function play(s: RoomSession, until = 40_000) {
+    const seen: (ServerMessage & { peerId: string })[] = [];
+    for (let at = s.nextEventAt(); at !== null && at <= until; at = s.nextEventAt())
+      for (const o of s.runEvents(at).send) if (o.to === 'a' && 'peerId' in o.msg && o.msg.peerId === 'b') seen.push(o.msg as ServerMessage & { peerId: string });
+    return seen;
+  }
+
+  it('a spike that comes down on the floor bounces b up once at half the speed, then b lands', async () => {
+    const { s } = await spiked();
+    const seen = play(s);
+    const bounce = seen.find((m) => m.t === 'launch') as Extract<ServerMessage, { t: 'launch' }>;
+    expect(bounce.launch).toMatchObject({ cause: 'bounce' });
+    expect(bounce.launch.v[1]).toBeGreaterThan(0);
+    expect(Number.isInteger(bounce.launch.p[1])).toBe(true);
+    expect(seen.filter((m) => m.t === 'launch')).toHaveLength(1);
+    expect(seen.at(-1)).toMatchObject({ t: 'landed', end: 'land' });
+    expect(s.participant('b')!.fighter!.combo).toMatchObject({ bounces: 1, spiked: false });
+  });
+
+  it('a guard pressed just before the spike lands techs: b stands, no bounce', async () => {
+    const { s } = await spiked();
+    const landAt = s.nextEventAt()!;
+    // The first event may be a's own landing; guard just before b's.
+    const seen: ServerMessage[] = [];
+    for (let at: number | null = landAt; at !== null; at = s.nextEventAt()) {
+      if (s.participant('b')!.fighter!.flight && at - 50 > 0) await send(s, 'b', { t: 'guard', on: true }, at - 50);
+      for (const o of s.runEvents(at).send) if (o.to === 'a' && 'peerId' in o.msg && o.msg.peerId === 'b') seen.push(o.msg);
+    }
+    expect(seen.filter((m) => m.t === 'launch')).toEqual([]);
+    expect(seen.find((m) => m.t === 'landed')).toMatchObject({ end: 'tech' });
+  });
+
+  it('a guarded launcher opens no chase', async () => {
+    const s = await duel();
+    await send(s, 'b', { t: 'guard', on: true }, 19_000);
+    const [swing] = msgs(await send(s, 'a', { t: 'skill', k: 'smash', d: 'up' }, 20_000), 'b', 'swing');
+    expect(swing.hits[0]?.guarded ?? true).toBe(true);
+    expect(s.participant('a')!.fighter!.chaseUntil).toBe(0);
   });
 });

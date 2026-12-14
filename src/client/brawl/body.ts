@@ -4,7 +4,7 @@ import type { PoseInput } from '../../core/brawl/pose.ts';
 import { TUNING } from '../../core/brawl/tuning.ts';
 import type { Pose } from '../../core/room-session.ts';
 import { LOOKS } from './looks.ts';
-import type { FighterView } from './store.ts';
+import { FINISHERS, type FighterView } from './store.ts';
 
 // a / aAt / landAt: the body's own move state and when it last changed (the screen keeps those, body.ts does not). In the air:
 // jumping, or a launch with an upward push that has started (a launch still held by its hitstop stands where it was struck, and a
@@ -32,20 +32,27 @@ export type Impact = {
   spark: number | null; // 0..1 progress of the spark, null when none shows
   guarded: boolean;
   tumble: number; // radians about the body's side axis
+  kind: SparkKind; // the struck move's spark (LOOKS.hit.kinds)
+  combo: { n: number; pop: number } | null; // "N HIT" over the body: the count and 0..1 of its pop-in, null when none shows
+  shock: number | null; // 0..1 progress of a floor bounce's ring, null when none shows
 };
+export type SparkKind = keyof typeof LOOKS.hit.kinds;
 export const still: Impact = {
   flash: 0,
   squash: 0,
   spark: null,
   guarded: false,
   tumble: 0,
+  kind: 'light',
+  combo: null,
+  shock: null,
 };
 
 const H = LOOKS.hit;
 
 export function impactOf(f: FighterView | undefined, now: number): Impact {
   const hit = f?.hit;
-  if (!hit || now < hit.at) return { ...still, tumble: tumbleOf(f, now) };
+  if (!hit || now < hit.at) return { ...still, tumble: tumbleOf(f, now), shock: shockOf(f, now) };
   const stopEnd = hit.at + hit.hitstopMs;
   const after = now - stopEnd;
   const k = hit.guarded ? 1 - TUNING.guard.reduction : 1;
@@ -60,7 +67,32 @@ export function impactOf(f: FighterView | undefined, now: number): Impact {
     spark: sparkT < 1 ? sparkT : null,
     guarded: hit.guarded,
     tumble: tumbleOf(f, now),
+    kind: sparkOf(hit.move),
+    combo: comboOf(hit, now),
+    shock: shockOf(f, now),
   };
+}
+
+// Which spark a move strikes with: launchers streak up, the spike streaks down, finishers burst, the rest are light.
+export function sparkOf(move: NonNullable<FighterView['hit']>['move']): SparkKind {
+  if (move === 'rise' || move === 'launcher' || move === 'airLauncher') return 'up';
+  if (move === 'spike') return 'down';
+  return FINISHERS.includes(move) ? 'heavy' : 'light';
+}
+
+// 006 FR-023: from the second real hit of a window, until lingerMs after that hit's stun ends. A guarded hit counts nothing.
+function comboOf(hit: NonNullable<FighterView['hit']>, now: number): Impact['combo'] {
+  const C = LOOKS.comboHit;
+  if (hit.guarded || hit.real < C.from || now >= hit.at + hit.hitstopMs + hit.stunMs + C.lingerMs) return null;
+  return { n: hit.real, pop: Math.min(1, (now - hit.at) / C.popMs) };
+}
+
+// A floor bounce (launch cause 'bounce') sends a ring along the floor from its start.
+function shockOf(f: FighterView | undefined, now: number): number | null {
+  const l = f?.launch;
+  if (!l || l.cause !== 'bounce' || now < l.t) return null;
+  const p = (now - l.t) / LOOKS.shock.durationMs;
+  return p < 1 ? p : null;
 }
 
 // A strong hit's launch (one that flies, pose.flyFrom) rolls the body over once, eased out, then flies upright.

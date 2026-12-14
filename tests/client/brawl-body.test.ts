@@ -50,7 +50,7 @@ describe('brawl store: pose events (005 T012)', () => {
       stance: { s: 'guard', at: 2000 },
     });
     expect(s.fighters.b).toMatchObject({
-      hit: { at: 1000, hitstopMs: 60, stunMs: 300, s: 25, guarded: false },
+      hit: { at: 1000, hitstopMs: 60, stunMs: 300, s: 25, guarded: false, real: 1, move: 'smash' },
       landed: { at: 2100, end: 'tech' },
       launch: null,
     });
@@ -143,10 +143,46 @@ describe('the struck body (impactOf)', () => {
       spark: null,
       guarded: false,
       tumble: 0,
+      kind: 'light',
+      combo: null,
+      shock: null,
     });
   });
 
   it('is the same on every screen: a function of server values and server time only', () => {
     expect(impactOf(f(25), 1100)).toEqual(impactOf(apply([swing(25)]).fighters.b, 1100));
+  });
+});
+
+// "좀 더 특별한 손맛과 콤보": each move strikes with its own spark, a string shows "N HIT", and a floor bounce rings.
+describe('hit looks per move, the combo counter and the floor bounce', () => {
+  const hitBy = (move: string, real: number, guarded = false): ServerMessage => {
+    const m = swing(25, guarded) as Extract<ServerMessage, { t: 'swing' }>;
+    return { ...m, move: move as typeof m.move, hits: m.hits.map((h) => ({ ...h, real })) };
+  };
+
+  it('a jab strikes light, a finisher heavy, a launcher up and the spike down', () => {
+    const kind = (move: string) => impactOf(apply([hitBy(move, 1)]).fighters.b, 1010).kind;
+    expect(['jab1', 'jab2', 'airJab', 'jab3', 'smash', 'rise', 'airLauncher', 'spike'].map(kind)).toEqual(['light', 'light', 'light', 'heavy', 'heavy', 'up', 'up', 'down']);
+  });
+
+  it('shows "N HIT" from the second real hit until lingerMs after the stun, never on a guard', () => {
+    const C = LOOKS.comboHit;
+    expect(impactOf(apply([hitBy('jab1', 1)]).fighters.b, 1010).combo).toBeNull();
+    const b = apply([hitBy('jab2', 2)]).fighters.b;
+    expect(impactOf(b, 1000).combo).toEqual({ n: 2, pop: 0 });
+    expect(impactOf(b, 1000 + C.popMs).combo).toEqual({ n: 2, pop: 1 });
+    expect(impactOf(b, 1000 + 60 + 300 + C.lingerMs - 1).combo).toMatchObject({ n: 2 });
+    expect(impactOf(b, 1000 + 60 + 300 + C.lingerMs).combo).toBeNull();
+    expect(impactOf(apply([hitBy('jab2', 2, true)]).fighters.b, 1010).combo).toBeNull();
+  });
+
+  it('a floor bounce rings for durationMs from its launch', () => {
+    const bounce: ServerMessage = { t: 'launch', peerId: 'b', at: 2000, launch: { t: 2000, p: [30, 1, 4], v: [1, 3, 0], s: 10, cause: 'bounce' } };
+    const b = apply([hitBy('spike', 3), bounce]).fighters.b;
+    expect(impactOf(b, 1999).shock).toBeNull();
+    expect(impactOf(b, 2000 + LOOKS.shock.durationMs / 2).shock).toBeCloseTo(0.5);
+    expect(impactOf(b, 2000 + LOOKS.shock.durationMs).shock).toBeNull();
+    expect(impactOf(apply([hitBy('smash', 1)]).fighters.b, 1100).shock).toBeNull();
   });
 });

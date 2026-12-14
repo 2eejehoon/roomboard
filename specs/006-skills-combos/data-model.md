@@ -14,7 +14,7 @@ spec의 이름 ↔ 코드 키. 값은 spec과 research R8의 초기값이다. 00
 | 직선 공격 폭의 절반(FR-014, R4) | `area.lineHalfWidth` | 0.5 m |
 | 옆걸음 거리·시간(FR-003) | `sidestep.distance`, `sidestep.ms` | 1 칸, 200 ms |
 | 이음 간격(FR-005) | `jabChainMs`(004) | 400 |
-| 추격 시간(FR-007), 추격 조준 시간(R6) | `chase.windowMs`, `chase.leadMs` | 500, 300 |
+| 추격 시간(FR-007), 추격 조준 시간(R6), 조준 앞 간격(m) | `chase.windowMs`, `chase.leadMs`, `chase.standoff` | 500, 300, 0.5 |
 | 띄우기 횟수, 두 번째부터의 각도(FR-007) | `combo.launches`, `combo.relaunchAngleDeg` | 1, 35 |
 | 바닥 튕김 횟수(FR-009) | `combo.bounces` | 1 |
 | 공중 중력 보정(FR-008) | `combo.gravityPerHit`, `combo.gravityMax` | 0.15, 2 |

@@ -30,5 +30,19 @@ export const LOOKS = {
     guardColor: '#8fd3ff',
     tumbleMs: 520,
     turns: 1,
+    // Each move's spark (sparkOf): a light jab a small white star; a finisher or a smash a big orange burst with a double ring;
+    // a launcher a streak up, a spike a streak down. size scales sparkSize.
+    kinds: {
+      light: { color: '#ffffff', size: 0.7, ring: false },
+      heavy: { color: '#ffae3b', size: 1.5, ring: true },
+      up: { color: '#9fe8ff', size: 1.3, ring: false },
+      down: { color: '#ff5d73', size: 1.4, ring: true },
+    },
   },
+  // 006 FR-023 (T020): "N HIT" over the one being comboed from the second real hit, kept lingerMs after their stun ends.
+  comboHit: { lingerMs: 600, popMs: 120, color: '#ffe14d', from: 2 },
+  // A finisher (store FINISHERS) that lands narrows the view for a beat and shakes harder; a floor bounce sends a ring along the
+  // floor from where it struck.
+  finish: { fovKick: 9, durationMs: 260, shake: 0.3 },
+  shock: { durationMs: 320, size: 1.6, color: '#fff4c2' },
 } as const;

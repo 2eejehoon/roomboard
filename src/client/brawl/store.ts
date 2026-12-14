@@ -14,7 +14,9 @@ import { LOOKS } from './looks.ts';
 export type FighterView = { damage: number; launch: Launch | null; from: Vec3 | null; fromAt: number; knockedOut: boolean; stopUntil: number } & Partial<Body>;
 // 005 T012: the last event of each kind that pose.ts and the hit looks (body.ts) read, all in server time. A look only.
 type PoseIn = Required<PoseInput>;
-export type Body = { swing: PoseIn['swing']; hit: PoseIn['hit'] & { guarded: boolean }; landed: PoseIn['landed']; ko: PoseIn['ko']; stance: PoseIn['stance'] };
+type Move = Extract<ServerMessage, { t: 'swing' }>['move'];
+// hit.real: the hits landed in the combo window so far (the N HIT counter); hit.move: the move that struck (its spark).
+export type Body = { swing: PoseIn['swing']; hit: PoseIn['hit'] & { guarded: boolean; real: number; move: Move }; landed: PoseIn['landed']; ko: PoseIn['ko']; stance: PoseIn['stance'] };
 export type BrawlState = {
   // min(received − at): the server clock read late, never early (R2).
   offset: number | null;
@@ -26,8 +28,11 @@ export type BrawlState = {
   stunUntil: number;
   // The last few hits and knock-outs, for the 2D live log (FR-033).
   log: LogEntry[];
-  // Local time the last hit strong enough to shake arrived (FR-023).
+  // Local time the last hit strong enough to shake arrived (FR-023), and the last finisher (LOOKS.finish).
   shakeAt: number;
+  finishAt: number;
+  // FR-007: until when (server time) my jump is a chase jump, after a launcher of mine really launched someone.
+  chaseUntil: number;
   // US4: the running match, and the last one's ranks until the next starts (FR-027).
   match: Pick<Running, 'endsAt' | 'players'> | null;
   result: Extract<ServerMessage, { t: 'match'; state: 'ended' }>['ranks'] | null;
@@ -39,7 +44,7 @@ type Entry =
   | { kind: 'end'; ranks: NonNullable<BrawlState['result']> };
 export type LogEntry = { id: number } & Entry;
 
-export const initialBrawl: BrawlState = { offset: null, fighters: {}, blocks: [], readyAt: 0, stunUntil: 0, log: [], shakeAt: -Infinity, match: null, result: null };
+export const initialBrawl: BrawlState = { offset: null, fighters: {}, blocks: [], readyAt: 0, stunUntil: 0, log: [], shakeAt: -Infinity, finishAt: -Infinity, chaseUntil: 0, match: null, result: null };
 const LOG_SIZE = 5;
 const logged = (s: BrawlState, ...entries: Entry[]): LogEntry[] => {
   let id = s.log.at(-1)?.id ?? 0;
@@ -78,11 +83,22 @@ export function feel(s: BrawlState, peerId: string) {
 
 export const stopped = (s: BrawlState, peerId: string, local: number) => serverNow(s, local) < (s.fighters[peerId]?.stopUntil ?? 0);
 
-// How far the camera shakes now: the amplitude fading to 0 over durationMs, 0 when the device turned shaking off.
+// How far the camera shakes now: the amplitude fading to 0 over durationMs, 0 when the device turned shaking off. A finisher shakes harder.
 export function shakeOffset(s: BrawlState, local: number, on: boolean): number {
   const k = 1 - (local - s.shakeAt) / LOOKS.shake.durationMs;
-  return on && k > 0 && k <= 1 ? LOOKS.shake.amplitude * k : 0;
+  const f = 1 - (local - s.finishAt) / LOOKS.finish.durationMs;
+  return on ? Math.max(k > 0 && k <= 1 ? LOOKS.shake.amplitude * k : 0, f > 0 && f <= 1 ? LOOKS.finish.shake * f : 0) : 0;
 }
+
+// How many degrees the view narrows now after a finisher: the full kick at once, easing back over durationMs. 0 with shaking off.
+export function fovKick(s: BrawlState, local: number, on: boolean): number {
+  const f = 1 - (local - s.finishAt) / LOOKS.finish.durationMs;
+  return on && f > 0 && f <= 1 ? LOOKS.finish.fovKick * f * f : 0;
+}
+
+// The moves that end a string with a big hit: their spark is heavy and they kick the view (LOOKS.finish).
+export const FINISHERS: readonly Move[] = ['jab3', 'smash', 'airSmash', 'spike', 'push', 'lowSweep', 'sweep', 'quake', 'dash'];
+const LAUNCHERS: readonly Move[] = ['rise', 'launcher', 'airLauncher'];
 
 // pose: where each peer is drawn now (the store's pose, or its flight), for the catch-up start.
 export function applyBrawl(s: BrawlState, msg: ServerMessage, received: number, pose: (peerId: string) => Vec3 | undefined, me: string | undefined): BrawlState {
@@ -112,16 +128,24 @@ export function applyBrawl(s: BrawlState, msg: ServerMessage, received: number, 
       const swing = { move: msg.move, at: msg.at, hitstopMs: msg.hitstopMs, readyAt: msg.readyAt };
       let fighters = set(msg.peerId, { swing, ...(msg.hits.length ? { stopUntil: msg.at + msg.hitstopMs } : {}) });
       for (const h of msg.hits) {
-        const hit = { at: msg.at, hitstopMs: h.hitstopMs, stunMs: h.stunMs, s: h.launch.s, guarded: h.guarded };
+        const hit = { at: msg.at, hitstopMs: h.hitstopMs, stunMs: h.stunMs, s: h.launch.s, guarded: h.guarded, real: h.real, move: msg.move };
         fighters = { ...fighters, [h.peerId]: { ...(fighters[h.peerId] ?? blank), damage: h.damage, stopUntil: h.launch.t, hit, ...launched(h.peerId, h.launch) } };
       }
       const log = logged(next, ...msg.hits.map((h) => ({ kind: 'hit' as const, peerId: h.peerId, by: msg.peerId, damage: h.damage })));
       const shakeAt = msg.hits.some((h) => h.launch.s >= LOOKS.shake.strengthFrom) ? received : s.shakeAt;
+      const landed = msg.hits.some((h) => !h.guarded);
+      const finishAt = landed && FINISHERS.includes(msg.move) ? received : s.finishAt;
+      // The server opens the chase only for a launch that is not a relaunch; a relaunched jump is simply ignored there.
+      const chaseUntil = msg.peerId === me && landed && LAUNCHERS.includes(msg.move) ? msg.at + TUNING.chase.windowMs : s.chaseUntil;
       const stunUntil = Math.max(s.stunUntil, ...msg.hits.filter((h) => h.peerId === me).map((h) => msg.at + h.stunMs));
-      return { ...next, fighters, log, shakeAt, stunUntil, readyAt: msg.peerId === me ? msg.readyAt : s.readyAt };
+      return { ...next, fighters, log, shakeAt, finishAt, chaseUntil, stunUntil, readyAt: msg.peerId === me ? msg.readyAt : s.readyAt };
     }
     case 'launch':
-      return { ...next, fighters: set(msg.peerId, { ...launched(msg.peerId, msg.launch), ...(msg.wall && { damage: msg.wall.damage }) }) };
+      return {
+        ...next,
+        fighters: set(msg.peerId, { ...launched(msg.peerId, msg.launch), ...(msg.wall && { damage: msg.wall.damage }) }),
+        ...(msg.peerId === me && msg.launch.cause === 'chase' && { chaseUntil: 0 }),
+      };
     case 'block': {
       // The diff against the default arena (welcome.arena.blocks): a placed block that is gone leaves no entry.
       const rest = s.blocks.filter(([cell]) => cellKey(cell) !== cellKey(msg.cell));

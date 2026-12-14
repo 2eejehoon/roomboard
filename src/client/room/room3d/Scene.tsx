@@ -7,7 +7,7 @@ import { Ecctrl, type EcctrlHandle } from 'ecctrl';
 import { useButtonStore, useJoystickStore } from 'ecctrl/input';
 import { TimeControl } from 'ecctrl/time';
 import { memo, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
-import { Euler, Object3D, type DirectionalLight, type Mesh } from 'three';
+import { Euler, Object3D, PerspectiveCamera, type DirectionalLight, type Mesh } from 'three';
 import type { BrawlMessage } from '../../../core/brawl/brawl-session.ts';
 import { facingDir } from '../../../core/brawl/knockback.ts';
 import { inArena } from '../../../core/brawl/arena.ts';
@@ -18,7 +18,7 @@ import { t } from '../../i18n/t.ts';
 import type { RoomStore } from '../../state/room-store.ts';
 import { BLOCK_KINDS, createBrawlInput, cycle, flashTimer, HEIGHTS, SKILL_KEYS, skillDir, type BrawlInput } from '../../brawl/input.ts';
 import { LOOKS } from '../../brawl/looks.ts';
-import { flightPosition, serverNow, shakeOffset, stopped } from '../../brawl/store.ts';
+import { flightPosition, fovKick, serverNow, shakeOffset, stopped } from '../../brawl/store.ts';
 import { readShake } from '../../device.ts';
 import { TUNING } from '../../../core/brawl/tuning.ts';
 import { Arena, ARENA, Entrance } from './Arena.tsx';
@@ -339,8 +339,9 @@ function Me({ store, move, brawl, look, build, setBuild, touchRef }: MeProps) {
   // Server time of my last crouch send, until it is known to have landed outside my hitstun (crouchSend).
   const crouchAt = useRef<number | null>(null);
   const [[x, y, z]] = useState(() => store.getState().you?.p ?? [0, 0, 0]);
+  const fov = useRef<number | null>(null); // the view's own fov, before any finisher kick
 
-  useFrame(() => {
+  useFrame(({ camera: view }) => {
     const h = ecctrl.current;
     if (!h || !camera.current) return;
     // T074: while the chat input has focus the movement keys are letters (screens.md S3 3D).
@@ -356,6 +357,15 @@ function Me({ store, move, brawl, look, build, setBuild, touchRef }: MeProps) {
     const shake = shakeOffset(store.getState().brawl, Date.now(), readShake());
     const jolt = () => (Math.random() * 2 - 1) * shake;
     camera.current.moveTo(h.currPos.x + jolt(), h.currPos.y + 0.6 + jolt(), h.currPos.z + jolt(), false);
+    // A finisher narrows the view for a beat (LOOKS.finish), off with the shaking.
+    if (view instanceof PerspectiveCamera) {
+      fov.current ??= view.fov;
+      const want = fov.current - fovKick(store.getState().brawl, Date.now(), readShake());
+      if (view.fov !== want) {
+        view.fov = want;
+        view.updateProjectionMatrix();
+      }
+    }
     if (flash.current) {
       const on = swing.visible(performance.now());
       if (import.meta.env.DEV && on && !flash.current.visible) swingsShown.push(performance.now());
@@ -373,6 +383,10 @@ function Me({ store, move, brawl, look, build, setBuild, touchRef }: MeProps) {
       h.setMovement(STILL);
       h.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
     }
+    // FR-007: right after my launcher really launched someone, a jump from the ground is the chase jump the server aims.
+    const chase = store.getState().brawl;
+    if (!fly && you && jump && !pressed.current.jump && serverNow(chase, Date.now()) <= chase.chaseUntil) brawl({ t: 'air', k: 'jump' });
+    if (!fly) pressed.current.jump = jump;
     if (fly) {
       for (const k of ['jump', 'recover'] as const) {
         const down = k === 'jump' ? jump : !!keys.recover || !!buttons.recover;

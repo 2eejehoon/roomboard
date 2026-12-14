@@ -4,7 +4,7 @@ import type { ClientMessage, ServerMessage } from '../protocol.ts';
 import type { Outbox, Participant } from '../room-session.ts';
 import type { Vec3 } from '../themes.ts';
 import { buildGrid, canPlace, cellKey, hitBlock, inArena, placeBlock, removeBlock, startPoint, targetCell, type Arena, type Block, type Cell, type Changes, type Grid } from './arena.ts';
-import { comboHit, cutStun } from './combo.ts';
+import { comboBounce, comboHit, cutStun } from './combo.ts';
 import { canAct, commitSkill, facesFront, holdSmash, newFighter, setGuard, takeHit, tryRoll, trySkill, type Fighter } from './fighter.ts';
 import { crosses, hitWall, onGround, positionAt, simulate, type Flight, type Launch } from './flight.ts';
 import { chainSpeedScale, facingDir, launchVector, resolveHit, roundTo, steer } from './knockback.ts';
@@ -233,8 +233,30 @@ export class BrawlSession {
       if (r.result === 'break') send.push(...this.changedAt(cell, () => removeBlock(this.arena, this.changed, this.grid, cell), members, at, me).send);
       return { send };
     }
+    const bounce = this.bounce(me, end.p, at, members);
+    if (bounce) return bounce;
     f.flight = null;
     return this.stand(me, end.p, 'land', at, members);
+  }
+
+  // FR-009: a spiked flight that comes down on a block top bounces up once per combo window (no break check, no extra damage):
+  // v = [vx, −vy × wall.bounce, vz], s × wall.bounce, the gravity scale kept. A guard pressed within the tech window stands instead.
+  private bounce(me: Armed, p: Vec3, at: number, members: Participant[]): Outbox | null {
+    const f = me.fighter;
+    const t = this.tuning;
+    const launch = f.flight!;
+    const b = comboBounce(f.combo, t);
+    if (!b.bounced) return null;
+    if (f.guardPressedAt !== null && f.guardPressedAt <= at && at - f.guardPressedAt <= t.wall.techWindowMs) {
+      [f.flight, f.stunUntil, f.combo] = [null, at, cutStun(f.combo, at)];
+      return this.stand(me, p, 'tech', at, members);
+    }
+    const [vx, vy, vz] = this.flight(launch).vels.at(-1)!;
+    const v = [vx, -vy * t.wall.bounce, vz].map((x) => roundTo(x, t.precision.v) + 0) as Vec3;
+    const p0 = p.map((x) => roundTo(x, t.precision.p)) as Vec3;
+    f.combo = { ...b.c, spiked: false };
+    f.flight = { t: at, p: p0, v, s: roundTo(launch.s * t.wall.bounce, t.precision.v), cause: 'bounce', ...(launch.g !== undefined && { g: launch.g }) };
+    return everyone(members, { t: 'launch', peerId: me.peerId, at, launch: f.flight });
   }
 
   private stand(me: Armed, p: Vec3, end: 'land' | 'tech', at: number, members: Participant[]): Outbox {
@@ -278,12 +300,34 @@ export class BrawlSession {
   private air(me: Armed, k: 'jump' | 'recover', members: Participant[], now: number): Outbox {
     const f = me.fighter;
     const l = f.flight;
+    if (k === 'jump' && now <= f.chaseUntil && f.airJumps && canAct(f, now)) return this.chase(me, members, now);
     if (!l || !canAct(f, now) || now <= l.t || !(k === 'jump' ? f.airJumps : f.airRecovers)) return none;
     if (k === 'jump') f.airJumps--;
     else f.airRecovers--;
     const { p, v } = this.here(l, now);
     const up = k === 'jump' ? this.tuning.air.jumpSpeed : this.tuning.air.recoverSpeed;
     f.flight = { t: now, p, v: [v[0], up, v[2]], s: l.s, cause: k === 'jump' ? 'air' : 'recover' };
+    return everyone(members, { t: 'launch', peerId: me.peerId, at: now, launch: f.flight });
+  }
+
+  // FR-007, R6: the chase jump, from the ground too: aimed at where the one launched will be leadMs later, stopping
+  // chase.standoff short of them on the level (so they are in front, in reach): v = (P − p) / T + [0, gravity × T / 2, 0]
+  // (T = leadMs), so the jump arrives there. It uses the air jump.
+  private chase(me: Armed, members: Participant[], now: number): Outbox {
+    const f = me.fighter;
+    const t = this.tuning;
+    const target = members.filter(armed).find((o) => o.peerId === f.chaseTarget);
+    [f.chaseUntil, f.chaseTarget] = [0, null];
+    if (!target?.fighter.flight) return none;
+    f.airJumps--;
+    const T = t.chase.leadMs / t.msPerSec;
+    const p = this.position(me, now).map((x) => roundTo(x, t.precision.p)) as Vec3;
+    const P = this.position(target, now + t.chase.leadMs);
+    const flat = Math.hypot(P[0] - p[0], P[2] - p[2]);
+    const k = flat > t.chase.standoff ? (flat - t.chase.standoff) / flat : 0;
+    const aim: Vec3 = [p[0] + (P[0] - p[0]) * k, P[1], p[2] + (P[2] - p[2]) * k];
+    const v = aim.map((x, i) => roundTo((x - p[i]) / T + (i === 1 ? (t.gravity * T) / 2 : 0), t.precision.v) + 0) as Vec3;
+    f.flight = { t: now, p, v, s: 0, cause: 'chase' };
     return everyone(members, { t: 'launch', peerId: me.peerId, at: now, launch: f.flight });
   }
 
@@ -385,6 +429,8 @@ export class BrawlSession {
       if (c.invulnUntil !== null) of.invulnUntil = c.invulnUntil;
       me.fighter.gauge = Math.min(t.gauge.max, me.fighter.gauge + dealt * t.gauge.perDealt);
       of.gauge = Math.min(t.gauge.max, of.gauge + dealt * t.gauge.perTaken);
+      // FR-007: a launcher that really launched opens the chase for the one who hit.
+      if (!guarded && !c.relaunch && LAUNCHERS.includes(used.id)) [me.fighter.chaseUntil, me.fighter.chaseTarget] = [now + t.chase.windowMs, o.peerId];
       const real = guarded ? 0 : c.c.real;
       hits.push({ peerId: o.peerId, damage: Math.round(r.damage), guarded, hitstopMs: r.hitstopMs, height: skill.height, stunMs: c.stunMs, real, gauge: Math.round(of.gauge), launch });
     }
