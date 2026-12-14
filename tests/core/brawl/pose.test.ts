@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CLIPS, poseOf, type PoseInput } from '../../../src/core/brawl/pose.ts';
+import { CLIPS, playable, poseOf, type PoseInput } from '../../../src/core/brawl/pose.ts';
 import { TUNING } from '../../../src/core/brawl/tuning.ts';
 
 const T = TUNING;
@@ -122,5 +122,20 @@ describe('poseOf (005 FR-013~016, research R6)', () => {
   it('tuning sets the lengths: a longer roll lasts longer', () => {
     const slow = { ...T, roll: { ...T.roll, invulnMs: 600 } };
     expect(poseOf({ ...base, stance: { s: 'roll', at: 0 } }, 450, slow).clip).toBe('Roll');
+  });
+
+  it('a file with fewer clips plays the nearest one it has (the jelly body has 14, the old one 7)', () => {
+    const jelly = new Set(['Idle', 'Walk', 'Run', 'Jump', 'JumpUp', 'Air', 'Land', 'Stance', 'Jab1', 'SmashCharge', 'Smash', 'HurtLight', 'HurtHeavy', 'Fly']);
+    const old = new Set(['Idle', 'Walk', 'Run', 'Jump', 'Stance', 'Jab', 'Hurt']);
+    const j = (c: (typeof CLIPS)[number]) => playable(c, (n) => jelly.has(n));
+    const o = (c: (typeof CLIPS)[number]) => playable(c, (n) => old.has(n));
+    for (const clip of CLIPS) {
+      expect(jelly.has(j(clip)!), clip).toBe(true);
+      expect(old.has(o(clip)!), clip).toBe(true);
+    }
+    expect([j('Jab1'), j('Jab2'), j('Jab3'), j('Launcher'), j('AirHurt'), j('KO'), j('Guard')]).toEqual(['Jab1', 'Jab1', 'Smash', 'Smash', 'HurtHeavy', 'Fly', 'Stance']);
+    // attacks stay attacks and hits stay hits in the old file too
+    expect([o('Jab2'), o('Spike'), o('HurtHeavy'), o('Fly')]).toEqual(['Jab', 'Jab', 'Hurt', 'Hurt']);
+    expect(playable('Fly', () => false)).toBeNull();
   });
 });

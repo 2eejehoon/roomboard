@@ -1,6 +1,6 @@
 // T023: skill input (R2, FR-012, FR-032): a jab pressed during the cooldown is held and sent once readyAt has passed.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createBrawlInput, cycle, flashTimer, pushOf, SKILL_DIRS, SKILL_KEYS, skillDir, touchPush, withSide } from '../../src/client/brawl/input.ts';
+import { BUFFER_MS, createBrawlInput, cycle, flashTimer, pushOf, SKILL_DIRS, SKILL_KEYS, skillDir, touchPush, withSide } from '../../src/client/brawl/input.ts';
 import type { Dir } from '../../src/core/brawl/moves.ts';
 
 let server = 0;
@@ -17,10 +17,13 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe('brawl input', () => {
-  it('sends a jab at once with a fresh nonce and shows it before the server answers', () => {
+  it('sends a jab at once with a fresh nonce and shows it before the server answers; a throw right after is buffered', () => {
     const i = input();
     i.press('jab');
     i.press('throw');
+    expect(sent).toEqual([{ t: 'skill', k: 'jab', d: 'none', nonce: 's1' }]);
+    server = 1350;
+    vi.advanceTimersByTime(350);
     expect(sent).toEqual([
       { t: 'skill', k: 'jab', d: 'none', nonce: 's1' },
       { t: 'skill', k: 'throw', d: 'none', nonce: 's2' },
@@ -75,6 +78,37 @@ describe('brawl input', () => {
     ]);
   });
 
+  it('input buffer: a move pressed within BUFFER_MS of readyAt goes at readyAt, the latest press wins (J J K)', () => {
+    const i = input();
+    readyAt = 1000 + BUFFER_MS;
+    i.press('special', 'fwd');
+    i.press('smash', 'up');
+    expect(sent).toEqual([]);
+    server = readyAt;
+    vi.advanceTimersByTime(BUFFER_MS);
+    expect(sent).toEqual([{ t: 'skill', k: 'smash', d: 'up', nonce: 's1' }]);
+    // a charged smash let go just before readyAt is buffered too
+    server = 3000;
+    readyAt = server + 100;
+    i.press('smash');
+    i.release('smash');
+    expect(sent).toHaveLength(2); // only the hold
+    server = readyAt;
+    vi.advanceTimersByTime(100);
+    expect(sent.at(-1)).toEqual({ t: 'skill', k: 'smash', d: 'none', nonce: 's2' });
+  });
+
+  it('input buffer: a move pressed earlier than BUFFER_MS before readyAt goes at once (the server answers) and keeps a held jab', () => {
+    const i = input();
+    readyAt = 1000 + BUFFER_MS + 1;
+    i.press('jab');
+    i.press('throw');
+    expect(sent).toEqual([{ t: 'skill', k: 'throw', d: 'none', nonce: 's1' }]);
+    server = 2000;
+    vi.advanceTimersByTime(1000);
+    expect(sent.at(-1)).toMatchObject({ k: 'jab' });
+  });
+
   it('dispose drops a held jab', () => {
     const i = input();
     readyAt = 1300;
@@ -95,8 +129,11 @@ describe('direction + four buttons (006 US1)', () => {
 
   it('sends the direction held at the press with each button', () => {
     const i = input();
+    // each press after the last move's cooldown, so none is buffered
     i.press('jab', 'down');
+    server += 1000;
     i.press('throw', 'fwd');
+    server += 1000;
     i.press('special', 'up');
     expect(sent).toEqual([
       { t: 'skill', k: 'jab', d: 'down', nonce: 's1' },
@@ -110,6 +147,7 @@ describe('direction + four buttons (006 US1)', () => {
     const i = input();
     i.press('smash', 'up');
     i.release('smash');
+    server += 1000;
     i.press('smash', 'down');
     i.release('smash');
     expect(sent).toEqual([

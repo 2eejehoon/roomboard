@@ -14,4 +14,21 @@ export const LOOKS = {
   // Readable on the label's dark chip over any sky, and on the 2D side view's dark background.
   damageText: { background: 'rgba(0,0,0,0.75)', colors: { white: '#ffffff', yellow: '#ffd60a', red: '#ff8a8a' } },
   shake: { strengthFrom: 20, amplitude: 0.15, durationMs: 200 },
+  // The struck body (body.ts): white through the hitstop then fading over flashMs; squashed by strength (up to squashMax) and
+  // wobbling back like jelly; a spark at the chest; a launch that flies tumbles `turns` times over tumbleMs.
+  hit: {
+    flashMs: 120,
+    squashBase: 0.08,
+    squashPerStrength: 0.006,
+    squashMax: 0.28,
+    wobbleMs: 360,
+    wobbleHz: 7,
+    sparkMs: 260,
+    sparkSize: 0.55,
+    sparkColor: '#fff1a8',
+    ringColor: '#ffffff',
+    guardColor: '#8fd3ff',
+    tumbleMs: 520,
+    turns: 1,
+  },
 } as const;

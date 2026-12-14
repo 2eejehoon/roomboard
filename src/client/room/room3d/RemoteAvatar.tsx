@@ -9,7 +9,7 @@ import type { Launch } from '../../../core/brawl/flight.ts';
 import { TUNING } from '../../../core/brawl/tuning.ts';
 import type { Vec3 } from '../../../core/themes.ts';
 import { LOOKS } from '../../brawl/looks.ts';
-import { Character } from './Character.tsx';
+import { Character, type BodySource } from './Character.tsx';
 import { flightOf, type BrawlState } from '../../brawl/store.ts';
 import type { Peer } from '../../state/room-store.ts';
 
@@ -46,7 +46,8 @@ export function Trail({ launch, blocks, at }: { launch: Launch; blocks: BrawlSta
 
 // damage: null outside the arena. fly: the replayed knockback position while flying (004 R3), which wins over the poses.
 // stopped: the attacker's hitstop (FR-020), when the avatar holds where it is.
-export function RemoteAvatar({ peer, damage, fly, stopped }: { peer: Peer; damage: number | null; fly: () => Vec3 | null; stopped: () => boolean }) {
+// body: what the character reads each frame for its clip and hit looks (005 T013).
+export function RemoteAvatar({ peer, damage, fly, stopped, body }: { peer: Peer; damage: number | null; fly: () => Vec3 | null; stopped: () => boolean; body?: BodySource }) {
   const group = useRef<Group>(null);
   const from = useRef({ p: new Vector3(...peer.p), r: peer.r, at: 0 });
   const to = useRef({ p: new Vector3(...peer.p), r: peer.r });
@@ -85,7 +86,7 @@ export function RemoteAvatar({ peer, damage, fly, stopped }: { peer: Peer; damag
 
   return (
     <group ref={group} position={start.p} rotation-y={start.r}>
-      <Character look={peer.look} a={peer.a} />
+      <Character look={peer.look} a={peer.a} body={body} />
       <Html position={[0, 1.9, 0]} center>
         <span style={{ whiteSpace: 'nowrap', padding: '2px 6px', borderRadius: 4, background: 'rgba(0,0,0,0.5)', color: 'white' }}>{peer.nickname}</span>
       </Html>

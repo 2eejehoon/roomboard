@@ -25,7 +25,7 @@ import { Arena, ARENA, Entrance } from './Arena.tsx';
 import { drawn, fitShadow, SHADOW, shadowArea } from './lights.ts';
 import { frameStats, perfShown, perfText } from './perf.ts';
 import { crouchSend, feetY, nextSend, onStorePose } from '../send-rule.ts';
-import { Character } from './Character.tsx';
+import { Character, type BodySource } from './Character.tsx';
 import { DamageLabel, RemoteAvatar, shadowed, Trail } from './RemoteAvatar.tsx';
 import { TouchControls, type Touch } from './TouchControls.tsx';
 import { swingsShown } from '../../test-hooks.ts';
@@ -133,6 +133,7 @@ export default memo(function Scene({ store, move, brawl }: { store: RoomStore; m
               peer={p}
               damage={inArena(ARENA, p.p) ? (fighters[p.peerId]?.damage ?? 0) : null}
               fly={() => flightPosition(store.getState().brawl, p.peerId, Date.now())}
+              body={bodyOf(store, p.peerId)}
               stopped={() => stopped(store.getState().brawl, p.peerId, Date.now())}
             />
           ))}
@@ -266,6 +267,16 @@ function Furniture({ object: o }: { object: RoomObject }) {
   );
 }
 
+// 005 T013: what a body reads each frame, from the store (a peer id, or a getter for mine, which a welcome may change).
+function bodyOf(store: RoomStore, peerId: string | (() => string | undefined)): BodySource {
+  return () => {
+    const { brawl: b, you, peers } = store.getState();
+    const id = typeof peerId === 'string' ? peerId : peerId();
+    const p = you && id === you.peerId ? you.p : peers.find((q) => q.peerId === id)?.p;
+    return { f: id ? b.fighters[id] : undefined, now: serverNow(b, Date.now()), arena: !!p && inArena(ARENA, p) };
+  };
+}
+
 // The held direction for move.d: where my body is heading, on the ground plane.
 function facing(v: { x: number; z: number }): [number, number] | null {
   const n = Math.hypot(v.x, v.z);
@@ -320,6 +331,7 @@ function Me({ store, move, brawl, look, build, setBuild, touchRef }: MeProps) {
     };
   }, [subKeys]);
   const a = useSyncExternalStore(store.subscribe, () => store.getState().you?.a ?? 'idle');
+  const [mine] = useState(() => bodyOf(store, () => store.getState().you?.peerId));
   // The `you` my own sends produced. Any other `you` (correction, a new welcome, the E2E hook) moves the body if it is far off, or else resends my pose.
   const own = useRef(store.getState().you);
   const sending = useRef(false);
@@ -434,7 +446,7 @@ function Me({ store, move, brawl, look, build, setBuild, touchRef }: MeProps) {
       <CameraControls ref={camera} makeDefault minDistance={3} maxDistance={8} distance={5} polarAngle={1.1} />
       <Ecctrl ref={ecctrl} position={[x, y + FEET, z]}>
         <group position-y={-FEET}>
-          <Character look={look} a={a} />
+          <Character look={look} a={a} body={mine} />
           <mesh ref={flash} position={[0, 1, 0.6]} visible={false}>
             <sphereGeometry args={[LOOKS.swing.size]} />
             <meshBasicMaterial color={LOOKS.swing.color} />

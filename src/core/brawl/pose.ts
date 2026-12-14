@@ -86,3 +86,20 @@ export function poseOf(i: PoseInput, now: number, t: Tuning): PoseOut {
   if (i.a === 'idle') return own(i.arena ? 'Stance' : 'Idle');
   return own(capital(i.a));
 }
+
+// A character file may hold fewer clips than CLIPS (the jelly test body has 14). Each missing clip falls back along this table to
+// the nearest one it has, so the screen still shows a punch for every move and a flinch for every hit. A look only.
+const FALLBACK: Record<string, string> = {
+  Jab2: 'Jab1', Jab3: 'Smash', LowKick: 'Jab1', AirJab: 'Jab1', Place: 'Jab1', Throw: 'Smash',
+  Push: 'Smash', Rise: 'Smash', LowSweep: 'Smash', Launcher: 'Smash', Sweep: 'Smash', AirSmash: 'Smash', AirLauncher: 'Smash',
+  Spike: 'Smash', Dash: 'Smash', Quake: 'Smash', GuardPush: 'Smash', Burst: 'Smash', Smash: 'Jab1', Jab1: 'Jab',
+  SmashCharge: 'Stance', Guard: 'Stance', CrouchGuard: 'Guard', Crouch: 'Stance', Roll: 'Stance', Sidestep: 'Walk', Stance: 'Idle',
+  JumpUp: 'Jump', Air: 'Jump', AirJump: 'JumpUp', Recover: 'JumpUp', Land: 'Stance',
+  HurtLight: 'Hurt', HurtHeavy: 'HurtLight', AirHurt: 'HurtHeavy', Fly: 'HurtHeavy', Bounce: 'HurtHeavy', KO: 'Fly', Tech: 'Land', GetUp: 'Land',
+};
+
+// The clip to play for `clip` among the file's clip names, or null when even Idle is missing.
+export function playable(clip: Clip, has: (name: string) => boolean): string | null {
+  for (let c: string | undefined = clip; c; c = FALLBACK[c]) if (has(c)) return c;
+  return has('Idle') ? 'Idle' : null;
+}
