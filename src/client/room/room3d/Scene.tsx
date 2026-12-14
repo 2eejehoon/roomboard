@@ -17,6 +17,7 @@ import { THEMES, type Bounds, type Look, type RoomObject, type Vec3 } from '../.
 import { t } from '../../i18n/t.ts';
 import type { RoomStore } from '../../state/room-store.ts';
 import { BLOCK_KINDS, createBrawlInput, cycle, flashTimer, HEIGHTS, SKILL_KEYS, skillDir, type BrawlInput } from '../../brawl/input.ts';
+import { impactOf } from '../../brawl/body.ts';
 import { LOOKS } from '../../brawl/looks.ts';
 import { flightPosition, fovKick, serverNow, shakeOffset, stopped } from '../../brawl/store.ts';
 import { readShake } from '../../device.ts';
@@ -26,7 +27,7 @@ import { drawn, fitShadow, SHADOW, shadowArea } from './lights.ts';
 import { frameStats, perfShown, perfText } from './perf.ts';
 import { crouchSend, feetY, nextSend, onStorePose } from '../send-rule.ts';
 import { Character, type BodySource } from './Character.tsx';
-import { DamageLabel, RemoteAvatar, shadowed, Trail } from './RemoteAvatar.tsx';
+import { DamageLabel, RemoteAvatar, shadowed, Shock, Trail } from './RemoteAvatar.tsx';
 import { TouchControls, type Touch } from './TouchControls.tsx';
 import { swingsShown } from '../../test-hooks.ts';
 
@@ -140,6 +141,11 @@ export default memo(function Scene({ store, move, brawl }: { store: RoomStore; m
           {Object.entries(fighters).map(([peerId, f]) =>
             f?.launch ? (
               <Trail key={peerId} launch={f.launch} blocks={diff} at={() => Math.round((serverNow(store.getState().brawl, Date.now()) - f.launch!.t) / TUNING.stepMs)} />
+            ) : null,
+          )}
+          {Object.entries(fighters).map(([peerId, f]) =>
+            f?.launch?.cause === 'bounce' ? (
+              <Shock key={`shock-${peerId}`} launch={f.launch} progress={() => impactOf(store.getState().brawl.fighters[peerId], serverNow(store.getState().brawl, Date.now())).shock} />
             ) : null,
           )}
           {perf && <PerfProbe />}

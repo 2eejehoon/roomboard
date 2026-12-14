@@ -404,11 +404,14 @@ export class BrawlSession {
       const outcome = postureResult(skill.height, postureOf(of, now, facesFront(at, o.pose.r, from, t), air));
       if (outcome === 'miss') continue;
       const guarded = outcome === 'block';
-      const inWindow = now < of.combo.until;
+      // US3-1: someone still flying from a hit cannot act, so a hit on them carries the combo on (the window stays open in the air).
+      const juggled = !!of.flight && now >= of.flight.t && (of.flight.cause === 'hit' || of.flight.cause === 'bounce' || of.flight.cause === 'wall');
+      const window = juggled && now >= of.combo.until ? { ...of.combo, until: now + 1 } : of.combo;
+      const inWindow = now < window.until;
       const r = resolveHit({ before: of.damage, skill: used.id, chargeMs: used.chargeMs, guarded }, t);
       const s = roundTo(r.strength, t.precision.v);
       const c = comboHit(
-        of.combo,
+        window,
         { guarded, combo: skill.combo === true, hitstopMs: r.hitstopMs, stunMs: r.hitstunMs, airborne: air, launcher: LAUNCHERS.includes(used.id), spike: used.id === 'spike' },
         now,
         t,

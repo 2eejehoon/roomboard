@@ -91,9 +91,8 @@ function Body({ look, a, body }: { look: Look; a: Pose['a']; body: BodySource })
   const move = useRef<Moved>({ a, aAt: 0, landAt: undefined, seen: false });
   const turn = useRef<Group>(null);
   const spark = useRef<Group>(null);
-  const shock = useRef<Mesh<BufferGeometry, MeshBasicMaterial>>(null);
   const combo = useRef<HTMLSpanElement>(null);
-  useFrame(() => drive({ scene, actions, playing, move, turn, spark, shock, combo }, body(), a));
+  useFrame(() => drive({ scene, actions, playing, move, turn, spark, combo }, body(), a));
   return (
     <>
       <group ref={turn} position-y={MID}>
@@ -102,11 +101,7 @@ function Body({ look, a, body }: { look: Look; a: Pose['a']; body: BodySource })
         </group>
         <Spark ref={spark} />
       </group>
-      <mesh ref={shock} rotation-x={-Math.PI / 2} position-y={0.03} visible={false}>
-        <ringGeometry args={[0.8, 1, 32]} />
-        <meshBasicMaterial color={LOOKS.shock.color} transparent depthWrite={false} toneMapped={false} />
-      </mesh>
-      <Html position={[0, 2.75, 0]} center>
+      <Html position={[0, 2.45, 0]} center>
         <span ref={combo} style={{ display: 'none', whiteSpace: 'nowrap', fontWeight: 900, fontStyle: 'italic', fontSize: 22, color: LOOKS.comboHit.color, textShadow: '0 2px 0 #000, 0 0 6px #000' }} />
       </Html>
     </>
@@ -121,7 +116,6 @@ type Rig = {
   move: RefObject<Moved>;
   turn: RefObject<Group | null>;
   spark: RefObject<Group | null>;
-  shock: RefObject<Mesh<BufferGeometry, MeshBasicMaterial> | null>;
   combo: RefObject<HTMLSpanElement | null>;
 };
 
@@ -152,16 +146,7 @@ function drive(r: Rig, { f, now, arena }: ReturnType<BodySource>, a: Pose['a']) 
   r.scene.scale.set(SCALE * (1 + k.squash / 2), SCALE * (1 - k.squash), SCALE * (1 + k.squash / 2));
   if (r.turn.current) r.turn.current.rotation.x = k.tumble;
   if (r.spark.current) showSpark(r.spark.current, k);
-  if (r.shock.current) showShock(r.shock.current, k.shock);
   if (r.combo.current) showCombo(r.combo.current, k.combo);
-}
-
-// The floor bounce's ring (LOOKS.shock): spreads from the feet and fades.
-function showShock(m: Mesh<BufferGeometry, MeshBasicMaterial>, p: number | null) {
-  m.visible = p !== null;
-  if (p === null) return;
-  m.scale.setScalar(LOOKS.shock.size * (0.2 + p));
-  m.material.opacity = (1 - p) * 0.9;
 }
 
 // "N HIT" (LOOKS.comboHit): pops in big and settles. Written straight to the element, so the counter never re-renders the scene.

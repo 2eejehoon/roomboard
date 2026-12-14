@@ -3,6 +3,7 @@ import { Html, Line } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 import { useEffect, useRef, useState } from 'react';
 import type { Line2 } from 'three-stdlib';
+import type { BufferGeometry, Mesh, MeshBasicMaterial } from 'three';
 import { MathUtils, Vector3, type Group, type Object3D } from 'three';
 import { damageColor } from '../../../core/brawl/feel.ts';
 import type { Launch } from '../../../core/brawl/flight.ts';
@@ -42,6 +43,27 @@ export function Trail({ launch, blocks, at }: { launch: Launch; blocks: BrawlSta
     if (line.current) line.current.geometry.instanceCount = Math.max(0, Math.min(points.length - 1, at()));
   });
   return <Line ref={line} points={points} color={LOOKS.trail.color} lineWidth={LOOKS.trail.width} />;
+}
+
+// A floor bounce's ring (LOOKS.shock), in world space where the spike drove the body into the floor (launch.p), spreading and fading.
+// progress: 0..1 now, or null when none shows (body.ts impactOf().shock), read per frame.
+export function Shock({ launch, progress }: { launch: Launch; progress: () => number | null }) {
+  const ring = useRef<Mesh<BufferGeometry, MeshBasicMaterial>>(null);
+  useFrame(() => {
+    const m = ring.current;
+    const p = progress();
+    if (!m) return;
+    m.visible = p !== null;
+    if (p === null) return;
+    m.scale.setScalar(LOOKS.shock.size * (0.2 + p));
+    m.material.opacity = (1 - p) * 0.9;
+  });
+  return (
+    <mesh ref={ring} position={[launch.p[0], launch.p[1] + 0.03, launch.p[2]]} rotation-x={-Math.PI / 2} visible={false}>
+      <ringGeometry args={[0.8, 1, 40]} />
+      <meshBasicMaterial color={LOOKS.shock.color} transparent depthWrite={false} toneMapped={false} />
+    </mesh>
+  );
 }
 
 // damage: null outside the arena. fly: the replayed knockback position while flying (004 R3), which wins over the poses.

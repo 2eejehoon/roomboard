@@ -525,6 +525,13 @@ describe('BrawlSession: the chase jump and the spike bounce (FR-007, FR-008, FR-
     return seen;
   }
 
+  it('the air hits carry the combo on while b flies: the spike is the fourth real hit (US3-1)', async () => {
+    const r = await risen();
+    await send(r.s, 'a', { t: 'air', k: 'jump' }, r.at + 200);
+    const [spike] = msgs(await send(r.s, 'a', { t: 'skill', k: 'smash', d: 'down' }, r.at + 500), 'b', 'swing');
+    expect(spike.hits[0]).toMatchObject({ real: 4, launch: { g: expect.any(Number) } });
+  });
+
   it('a spike that comes down on the floor bounces b up once at half the speed, then b lands', async () => {
     const { s } = await spiked();
     const seen = play(s);
