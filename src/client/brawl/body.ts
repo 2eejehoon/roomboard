@@ -7,14 +7,15 @@ import { LOOKS } from './looks.ts';
 import type { FighterView } from './store.ts';
 
 // a / aAt / landAt: the body's own move state and when it last changed (the screen keeps those, body.ts does not). In the air:
-// jumping, or a launch that has started (a launch still held by its hitstop stands where it was struck).
+// jumping, or a launch with an upward push that has started (a launch still held by its hitstop stands where it was struck, and a
+// light hit's flat push only slides the body along the ground, so it flinches standing).
 export function poseInput(f: FighterView | undefined, m: { a: Pose['a']; aAt: number; landAt?: number; arena: boolean }, now: number): PoseInput {
   const l = f?.launch;
   return {
     a: m.a,
     aAt: m.aAt,
     arena: m.arena,
-    air: m.a === 'jump' || (!!l && now >= l.t),
+    air: m.a === 'jump' || (!!l && l.v[1] > 0 && now >= l.t),
     ...(m.landAt !== undefined && { landAt: m.landAt }),
     ...(f?.swing && { swing: f.swing }),
     ...(f?.hit && { hit: f.hit }),

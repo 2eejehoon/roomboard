@@ -88,6 +88,13 @@ describe('brawl store: pose events (005 T012)', () => {
     const pose = (id: string, now: number) => poseOf(poseInput(s.fighters[id], { a: 'idle', aAt: 0, arena: true }, now), now, TUNING).clip;
     expect([pose('a', 1000), pose('b', 1000), pose('b', 1100)]).toEqual(['Smash', 'HurtHeavy', 'Fly']);
   });
+
+  it('a light hit that only slides the target along the ground flinches it standing, not in the air', () => {
+    const flat = swing(5) as Extract<ServerMessage, { t: 'swing' }>;
+    const s = apply([{ ...flat, hits: [{ ...flat.hits[0], launch: { ...launch(5), v: [0.8, 0, 0] } }] }]);
+    const pose = (now: number) => poseOf(poseInput(s.fighters.b, { a: 'idle', aAt: 0, arena: true }, now), now, TUNING).clip;
+    expect([pose(1030), pose(1100)]).toEqual(['HurtLight', 'HurtLight']);
+  });
 });
 
 describe('the struck body (impactOf)', () => {
