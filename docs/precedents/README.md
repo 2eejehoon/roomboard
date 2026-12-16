@@ -77,6 +77,7 @@
 | [2026-11-30-self-made-map-plan](2026-11-30-self-made-map-plan.md) | 007 plan: 블록·섬은 런타임 코드 지오메트리, 있는 곳만 그리기, 예산은 PR 검사 | 유효 |
 | [2026-11-30-block-upload-budget](2026-11-30-block-upload-budget.md) | 007 블록 변경 예산: 한 칸 변경에 GPU로 올리는 버퍼 1KB 이하 | 유효 |
 | [2026-12-14-fast-jabs](2026-12-14-fast-jabs.md) | 006 손맛: 약 계열 다시 쓰기 0.29초, 띄우기 경직은 감쇠 없음, 추격 점프 간격, 비잽 입력 버퍼 | 유효 |
+| [2026-12-16-jelly-body](2026-12-16-jelly-body.md) | 005 배포 캐릭터를 둥근 젤리 몸으로: `jelly.py`가 만들고 `generate.py`가 그것을 부른다 | 유효 |
 
 ## 판례 쓰는 법
 

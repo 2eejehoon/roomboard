@@ -8,6 +8,11 @@
 import bpy, bmesh, json, math, os, subprocess, sys
 import numpy as np
 from mathutils import Vector, Matrix, Euler
+
+# The shipped character is the jelly since 2026-12-16 (precedent 2026-12-16-jelly-body): this command builds it with jelly.py, so
+# rebuilding characters.glb keeps the jelly. CHARACTER_BODY=chibi builds the earlier body below instead (TEST_POSE is its rig check).
+if os.environ.get('CHARACTER_BODY', 'jelly') == 'jelly' and not os.environ.get('TEST_POSE'):
+    sys.exit(subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'jelly.py'), *sys.argv[1:]]).returncode)
 from skimage.measure import marching_cubes
 
 OUTDIR = sys.argv[1]

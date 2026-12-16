@@ -2,6 +2,7 @@
 
 확정: 2026-11-30, 대표 캐릭터 v2(판례 2026-11-30-character-style). 캐릭터(005)와 맵(007)이 함께 따른다.
 값의 기준은 이 문서다. 생성 스크립트(`scripts/characters/generate.py`, 구현에서는 이 값을 옮긴 `style.json`)는 이 문서를 따르고, 어긋나면 스크립트를 고친다.
+2026-12-16부터 배포 캐릭터의 몸 모양은 젤리(`scripts/characters/jelly.py`, 판례 2026-12-16-jelly-body)라 비율·손발·머리카락 항목은 꼬마 몸(`CHARACTER_BODY=chibi`)에만 맞는다. 칸·색·정점 색 규칙은 둘 다 따른다.
 
 ## 한 줄 방향
 
