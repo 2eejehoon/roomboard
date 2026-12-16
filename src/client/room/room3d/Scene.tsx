@@ -7,7 +7,7 @@ import { Ecctrl, type EcctrlHandle } from 'ecctrl';
 import { useButtonStore, useJoystickStore } from 'ecctrl/input';
 import { TimeControl } from 'ecctrl/time';
 import { memo, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
-import { Euler, Object3D, type DirectionalLight, type Mesh } from 'three';
+import { Euler, Object3D, PerspectiveCamera, type DirectionalLight, type Mesh } from 'three';
 import type { BrawlMessage } from '../../../core/brawl/brawl-session.ts';
 import { facingDir } from '../../../core/brawl/knockback.ts';
 import { inArena } from '../../../core/brawl/arena.ts';
@@ -17,16 +17,17 @@ import { THEMES, type Bounds, type Look, type RoomObject, type Vec3 } from '../.
 import { t } from '../../i18n/t.ts';
 import type { RoomStore } from '../../state/room-store.ts';
 import { BLOCK_KINDS, createBrawlInput, cycle, flashTimer, HEIGHTS, SKILL_KEYS, skillDir, type BrawlInput } from '../../brawl/input.ts';
+import { impactOf } from '../../brawl/body.ts';
 import { LOOKS } from '../../brawl/looks.ts';
-import { flightPosition, serverNow, shakeOffset, stopped } from '../../brawl/store.ts';
+import { flightPosition, fovKick, serverNow, shakeOffset, stopped } from '../../brawl/store.ts';
 import { readShake } from '../../device.ts';
 import { TUNING } from '../../../core/brawl/tuning.ts';
 import { Arena, ARENA, Entrance } from './Arena.tsx';
 import { drawn, fitShadow, SHADOW, shadowArea } from './lights.ts';
 import { frameStats, perfShown, perfText } from './perf.ts';
 import { crouchSend, feetY, nextSend, onStorePose } from '../send-rule.ts';
-import { Character } from './Character.tsx';
-import { DamageLabel, RemoteAvatar, shadowed, Trail } from './RemoteAvatar.tsx';
+import { Character, type BodySource } from './Character.tsx';
+import { DamageLabel, RemoteAvatar, shadowed, Shock, Trail } from './RemoteAvatar.tsx';
 import { TouchControls, type Touch } from './TouchControls.tsx';
 import { swingsShown } from '../../test-hooks.ts';
 
@@ -133,12 +134,18 @@ export default memo(function Scene({ store, move, brawl }: { store: RoomStore; m
               peer={p}
               damage={inArena(ARENA, p.p) ? (fighters[p.peerId]?.damage ?? 0) : null}
               fly={() => flightPosition(store.getState().brawl, p.peerId, Date.now())}
+              body={bodyOf(store, p.peerId)}
               stopped={() => stopped(store.getState().brawl, p.peerId, Date.now())}
             />
           ))}
           {Object.entries(fighters).map(([peerId, f]) =>
             f?.launch ? (
               <Trail key={peerId} launch={f.launch} blocks={diff} at={() => Math.round((serverNow(store.getState().brawl, Date.now()) - f.launch!.t) / TUNING.stepMs)} />
+            ) : null,
+          )}
+          {Object.entries(fighters).map(([peerId, f]) =>
+            f?.launch?.cause === 'bounce' ? (
+              <Shock key={`shock-${peerId}`} launch={f.launch} progress={() => impactOf(store.getState().brawl.fighters[peerId], serverNow(store.getState().brawl, Date.now())).shock} />
             ) : null,
           )}
           {perf && <PerfProbe />}
@@ -266,6 +273,16 @@ function Furniture({ object: o }: { object: RoomObject }) {
   );
 }
 
+// 005 T013: what a body reads each frame, from the store (a peer id, or a getter for mine, which a welcome may change).
+function bodyOf(store: RoomStore, peerId: string | (() => string | undefined)): BodySource {
+  return () => {
+    const { brawl: b, you, peers } = store.getState();
+    const id = typeof peerId === 'string' ? peerId : peerId();
+    const p = you && id === you.peerId ? you.p : peers.find((q) => q.peerId === id)?.p;
+    return { f: id ? b.fighters[id] : undefined, now: serverNow(b, Date.now()), arena: !!p && inArena(ARENA, p) };
+  };
+}
+
 // The held direction for move.d: where my body is heading, on the ground plane.
 function facing(v: { x: number; z: number }): [number, number] | null {
   const n = Math.hypot(v.x, v.z);
@@ -320,6 +337,7 @@ function Me({ store, move, brawl, look, build, setBuild, touchRef }: MeProps) {
     };
   }, [subKeys]);
   const a = useSyncExternalStore(store.subscribe, () => store.getState().you?.a ?? 'idle');
+  const [mine] = useState(() => bodyOf(store, () => store.getState().you?.peerId));
   // The `you` my own sends produced. Any other `you` (correction, a new welcome, the E2E hook) moves the body if it is far off, or else resends my pose.
   const own = useRef(store.getState().you);
   const sending = useRef(false);
@@ -327,8 +345,9 @@ function Me({ store, move, brawl, look, build, setBuild, touchRef }: MeProps) {
   // Server time of my last crouch send, until it is known to have landed outside my hitstun (crouchSend).
   const crouchAt = useRef<number | null>(null);
   const [[x, y, z]] = useState(() => store.getState().you?.p ?? [0, 0, 0]);
+  const fov = useRef<number | null>(null); // the view's own fov, before any finisher kick
 
-  useFrame(() => {
+  useFrame(({ camera: view }) => {
     const h = ecctrl.current;
     if (!h || !camera.current) return;
     // T074: while the chat input has focus the movement keys are letters (screens.md S3 3D).
@@ -344,6 +363,15 @@ function Me({ store, move, brawl, look, build, setBuild, touchRef }: MeProps) {
     const shake = shakeOffset(store.getState().brawl, Date.now(), readShake());
     const jolt = () => (Math.random() * 2 - 1) * shake;
     camera.current.moveTo(h.currPos.x + jolt(), h.currPos.y + 0.6 + jolt(), h.currPos.z + jolt(), false);
+    // A finisher narrows the view for a beat (LOOKS.finish), off with the shaking.
+    if (view instanceof PerspectiveCamera) {
+      fov.current ??= view.fov;
+      const want = fov.current - fovKick(store.getState().brawl, Date.now(), readShake());
+      if (view.fov !== want) {
+        view.fov = want;
+        view.updateProjectionMatrix();
+      }
+    }
     if (flash.current) {
       const on = swing.visible(performance.now());
       if (import.meta.env.DEV && on && !flash.current.visible) swingsShown.push(performance.now());
@@ -361,6 +389,10 @@ function Me({ store, move, brawl, look, build, setBuild, touchRef }: MeProps) {
       h.setMovement(STILL);
       h.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
     }
+    // FR-007: right after my launcher really launched someone, a jump from the ground is the chase jump the server aims.
+    const chase = store.getState().brawl;
+    if (!fly && you && jump && !pressed.current.jump && serverNow(chase, Date.now()) <= chase.chaseUntil) brawl({ t: 'air', k: 'jump' });
+    if (!fly) pressed.current.jump = jump;
     if (fly) {
       for (const k of ['jump', 'recover'] as const) {
         const down = k === 'jump' ? jump : !!keys.recover || !!buttons.recover;
@@ -434,7 +466,7 @@ function Me({ store, move, brawl, look, build, setBuild, touchRef }: MeProps) {
       <CameraControls ref={camera} makeDefault minDistance={3} maxDistance={8} distance={5} polarAngle={1.1} />
       <Ecctrl ref={ecctrl} position={[x, y + FEET, z]}>
         <group position-y={-FEET}>
-          <Character look={look} a={a} />
+          <Character look={look} a={a} body={mine} />
           <mesh ref={flash} position={[0, 1, 0.6]} visible={false}>
             <sphereGeometry args={[LOOKS.swing.size]} />
             <meshBasicMaterial color={LOOKS.swing.color} />

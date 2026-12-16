@@ -34,6 +34,8 @@ describe('socket attachment size (R3)', () => {
       inputDir: [0.7071067811865476, -0.7071067811865475],
       airJumps: 1,
       airRecovers: 1,
+      chaseUntil: big,
+      chaseTarget: 'p_'.padEnd(32, 'x'),
       flight: { t: big, p: [43.99, 11.99, 23.99], v: [-123.456, 98.765, -45.678], s: 456.789, cause: 'bounce', g: 1.85 },
       outsideAt: big,
       knockedOutAt: big,

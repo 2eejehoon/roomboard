@@ -26,6 +26,9 @@ export type Fighter = {
   inputDir: [number, number] | null;
   airJumps: number;
   airRecovers: number;
+  // 006 FR-007, data-model: after a launcher hit, until chaseUntil an air jump chases chaseTarget, from the ground too (R6).
+  chaseUntil: number;
+  chaseTarget: string | null;
   flight: Launch | null;
   // When a walk first left the arena box (FR-005): a knock-out at outsideAt + fallMaxMs unless back inside.
   outsideAt: number | null;
@@ -50,6 +53,8 @@ export const newFighter = (now: number, t: Tuning): Fighter => ({
   inputDir: null,
   airJumps: t.air.jumps,
   airRecovers: t.air.recovers,
+  chaseUntil: 0,
+  chaseTarget: null,
   flight: null,
   outsideAt: null,
   knockedOutAt: null,

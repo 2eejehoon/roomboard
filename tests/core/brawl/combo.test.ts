@@ -212,6 +212,14 @@ describe('table C', () => {
     expect(comboBounce(play([[0, jab]]).s, t).bounced).toBe(false);
   });
 
+  // PR #140 review (FR-010): the chase and its air move land inside the launcher's own stun, so the launcher must not decay.
+  it('C21b: a launcher (not a relaunch) stuns the full stunMaxMs at any N; a relaunch decays like any hit', () => {
+    const launcher: ComboHit = { ...jab, launcher: true };
+    const { steps } = play([[0, jab], [300, jab], [600, launcher], [900, launcher]]);
+    expect(steps.map((x) => x.stunMs)).toEqual([stun(1), stun(2), c.stunMaxMs, stun(4)]);
+    expect(steps[3].relaunch).toBe(true);
+  });
+
   it('C22: air hits 1, 4 and 7 in a window get gravity 1.15, 1.6 and 2 (the cap), to 2 decimals', () => {
     const air: ComboHit = { ...jab, airborne: true };
     const { steps } = play([[0, jab], ...every(100, 7, air, 100)]);

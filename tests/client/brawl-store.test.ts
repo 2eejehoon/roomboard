@@ -1,7 +1,7 @@
 // T011: the screen's brawl state (R3): server clock estimate, replaying launches with the core flight, late catch-up.
 import { describe, expect, it } from 'vitest';
 import { LOOKS } from '../../src/client/brawl/looks.ts';
-import { feel, flightOf, flightPosition, serverNow, shakeOffset, stopped } from '../../src/client/brawl/store.ts';
+import { feel, finishPower, flightOf, flightPosition, fovKick, serverNow, shakeOffset, stopped } from '../../src/client/brawl/store.ts';
 import { RoomStore } from '../../src/client/state/room-store.ts';
 import { buildGrid, makeArena } from '../../src/core/brawl/arena.ts';
 import { positionAt, simulate, type Launch } from '../../src/core/brawl/flight.ts';
@@ -166,6 +166,47 @@ describe('brawl store: feel (US2, FR-020~024)', () => {
     // Off: no shake, but the stop and the trail stay.
     expect(shakeOffset(s.getState().brawl, 21_050, false)).toBe(0);
     expect(feel(s.getState().brawl, 'b')).toMatchObject({ stopUntil: 21_035, trail: true });
+  });
+
+  it('a landed finisher kicks the view and shakes harder for durationMs; a jab or a guarded finisher does not', () => {
+    const s = store();
+    const as = (move: string, at: number, guarded = false): ServerMessage => {
+      const m = swing(at, { ...launch, t: at + 35 }) as Extract<ServerMessage, { t: 'swing' }>;
+      return { ...m, move: move as typeof m.move, hits: m.hits.map((h) => ({ ...h, guarded })) };
+    };
+    s.apply(as('jab1', 20_000), 20_000);
+    expect(fovKick(s.getState().brawl, 20_000, true)).toBe(0);
+    s.apply(as('jab3', 21_000, true), 21_000);
+    expect(fovKick(s.getState().brawl, 21_000, true)).toBe(0);
+    s.apply(as('jab3', 22_000), 22_000);
+    // A lone finisher (real 1) lands at the smallest power.
+    expect(s.getState().brawl.finishPower).toBe(LOOKS.finish.power.min);
+    expect(fovKick(s.getState().brawl, 22_000, true)).toBeCloseTo(LOOKS.finish.fovKick * LOOKS.finish.power.min);
+    expect(shakeOffset(s.getState().brawl, 22_000, true)).toBeCloseTo(LOOKS.finish.shake * LOOKS.finish.power.min);
+    expect(fovKick(s.getState().brawl, 22_000 + LOOKS.finish.durationMs, true)).toBe(0);
+    expect([fovKick(s.getState().brawl, 22_000, false), shakeOffset(s.getState().brawl, 22_000, false)]).toEqual([0, 0]);
+  });
+
+  // "큰기술을 위한 콤보 느낌": the longer the string a finisher ends, the bigger it lands.
+  it('a finisher lands bigger the more real hits it ends, from power.min to power.max', () => {
+    expect([1, 2, 3, 4, 5, 6, 8, 20].map(finishPower)).toEqual([0.7, 0.8, 0.9, 1, 1.1, 1.2, 1.4, 1.4]);
+    const s = store();
+    const m = swing(20_000) as Extract<ServerMessage, { t: 'swing' }>;
+    s.apply({ ...m, move: 'spike', hits: m.hits.map((h) => ({ ...h, real: 4 })) }, 20_000);
+    expect(fovKick(s.getState().brawl, 20_000, true)).toBe(LOOKS.finish.fovKick);
+    s.apply({ ...m, at: 21_000, move: 'jab1', hits: m.hits.map((h) => ({ ...h, real: 7 })) }, 21_000);
+    expect(s.getState().brawl.finishPower, 'a jab is no finisher and keeps the last power').toBe(1);
+  });
+
+  it('my launcher that lands opens the chase jump for chase.windowMs; my chase launch spends it', () => {
+    const s = store();
+    const rise = swing(20_000) as Extract<ServerMessage, { t: 'swing' }>;
+    s.apply({ ...rise, move: 'jab1' }, 20_000);
+    expect(s.getState().brawl.chaseUntil).toBe(0);
+    s.apply({ ...rise, move: 'rise' }, 20_000);
+    expect(s.getState().brawl.chaseUntil).toBe(20_000 + TUNING.chase.windowMs);
+    s.apply({ t: 'launch', peerId: 'me', at: 20_200, launch: { t: 20_200, p: [30, 1, 4], v: [3, 6, 0], s: 0, cause: 'chase' } }, 20_200);
+    expect(s.getState().brawl.chaseUntil).toBe(0);
   });
 
   it('forgets a fighter who leaves mid-flight, so no trail stays behind (PR #90 review)', () => {

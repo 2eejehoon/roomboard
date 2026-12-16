@@ -45,11 +45,11 @@ describe('TUNING', () => {
 
   it('holds the spec and research R12 initial values', () => {
     // spec "맨손 기술" table; reach and cooldown from R12.
-    const jab = { damage: 3, base: 1, growth: 0.1, angleDeg: 0, reach: 1.2, cooldownMs: 350 };
+    const jab = { damage: 3, base: 1, growth: 0.1, angleDeg: 0, reach: 1.2, cooldownMs: 290 };
     expect(TUNING.skills).toMatchObject({
       jab1: jab,
       jab2: jab,
-      jab3: { damage: 5, base: 4, growth: 0.5, angleDeg: 30, reach: 1.2, cooldownMs: 350 },
+      jab3: { damage: 5, base: 4, growth: 0.5, angleDeg: 30, reach: 1.2, cooldownMs: 290 },
       smash: { damage: [12, 22], base: 6, growth: 1.2, angleDeg: 35, reach: 1.4, cooldownMs: 800 },
       throw: { damage: 10, base: 5, growth: 0.9, angleDeg: 45, reach: 1, cooldownMs: 600 },
     });
@@ -123,10 +123,10 @@ describe('TUNING', () => {
     const stun = (n: number) => Math.round(c.stunMaxMs * c.decay ** (n - 1));
     expect([1, 2, 3, 4, 5, 6, 7].map(stun)).toEqual([600, 540, 486, 437, 394, 354, 319]);
     const jab = TUNING.skills.jab1.cooldownMs;
-    // The next jab of a chain lands 350 after the last, inside the 3rd hit's 486 (a true combo).
+    // The next jab of a chain lands 290 after the last, inside the 3rd hit's 486 (a true combo).
     expect(jab).toBeLessThan(stun(3));
-    // After the 4th hit (a finisher, hitstop 150) a new jab1 comes 150 + 350 = 500 later, past the 4th hit's 437: the chain breaks.
-    expect(TUNING.hitstop.maxMs + jab).toBe(500);
+    // After the 4th hit (a finisher, hitstop 150) a new jab1 comes 150 + 290 = 440 later, past the 4th hit's 437: the chain breaks.
+    expect(TUNING.hitstop.maxMs + jab).toBe(440);
     expect(TUNING.hitstop.maxMs + jab).toBeGreaterThan(stun(4));
   });
 });

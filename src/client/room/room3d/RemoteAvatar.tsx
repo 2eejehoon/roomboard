@@ -3,13 +3,14 @@ import { Html, Line } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 import { useEffect, useRef, useState } from 'react';
 import type { Line2 } from 'three-stdlib';
+import type { BufferGeometry, Mesh, MeshBasicMaterial } from 'three';
 import { MathUtils, Vector3, type Group, type Object3D } from 'three';
 import { damageColor } from '../../../core/brawl/feel.ts';
 import type { Launch } from '../../../core/brawl/flight.ts';
 import { TUNING } from '../../../core/brawl/tuning.ts';
 import type { Vec3 } from '../../../core/themes.ts';
 import { LOOKS } from '../../brawl/looks.ts';
-import { Character } from './Character.tsx';
+import { Character, type BodySource } from './Character.tsx';
 import { flightOf, type BrawlState } from '../../brawl/store.ts';
 import type { Peer } from '../../state/room-store.ts';
 
@@ -44,9 +45,31 @@ export function Trail({ launch, blocks, at }: { launch: Launch; blocks: BrawlSta
   return <Line ref={line} points={points} color={LOOKS.trail.color} lineWidth={LOOKS.trail.width} />;
 }
 
+// A floor bounce's ring (LOOKS.shock), in world space where the spike drove the body into the floor (launch.p), spreading and fading.
+// progress: 0..1 now, or null when none shows (body.ts impactOf().shock), read per frame.
+export function Shock({ launch, progress }: { launch: Launch; progress: () => number | null }) {
+  const ring = useRef<Mesh<BufferGeometry, MeshBasicMaterial>>(null);
+  useFrame(() => {
+    const m = ring.current;
+    const p = progress();
+    if (!m) return;
+    m.visible = p !== null;
+    if (p === null) return;
+    m.scale.setScalar(LOOKS.shock.size * (0.2 + p));
+    m.material.opacity = (1 - p) * 0.9;
+  });
+  return (
+    <mesh ref={ring} position={[launch.p[0], launch.p[1] + 0.03, launch.p[2]]} rotation-x={-Math.PI / 2} visible={false}>
+      <ringGeometry args={[0.8, 1, 40]} />
+      <meshBasicMaterial color={LOOKS.shock.color} transparent depthWrite={false} toneMapped={false} />
+    </mesh>
+  );
+}
+
 // damage: null outside the arena. fly: the replayed knockback position while flying (004 R3), which wins over the poses.
 // stopped: the attacker's hitstop (FR-020), when the avatar holds where it is.
-export function RemoteAvatar({ peer, damage, fly, stopped }: { peer: Peer; damage: number | null; fly: () => Vec3 | null; stopped: () => boolean }) {
+// body: what the character reads each frame for its clip and hit looks (005 T013).
+export function RemoteAvatar({ peer, damage, fly, stopped, body }: { peer: Peer; damage: number | null; fly: () => Vec3 | null; stopped: () => boolean; body?: BodySource }) {
   const group = useRef<Group>(null);
   const from = useRef({ p: new Vector3(...peer.p), r: peer.r, at: 0 });
   const to = useRef({ p: new Vector3(...peer.p), r: peer.r });
@@ -85,7 +108,7 @@ export function RemoteAvatar({ peer, damage, fly, stopped }: { peer: Peer; damag
 
   return (
     <group ref={group} position={start.p} rotation-y={start.r}>
-      <Character look={peer.look} a={peer.a} />
+      <Character look={peer.look} a={peer.a} body={body} />
       <Html position={[0, 1.9, 0]} center>
         <span style={{ whiteSpace: 'nowrap', padding: '2px 6px', borderRadius: 4, background: 'rgba(0,0,0,0.5)', color: 'white' }}>{peer.nickname}</span>
       </Html>

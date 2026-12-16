@@ -27,23 +27,23 @@ const jabAt = (f: Fighter, now: number, hitstopMs = 35) => {
 };
 
 describe('skills (004 FR-007·008·012 as widened by 006 FR-005, data-model readyAt)', () => {
-  it('chains jabs 1 → 2 → 3 from each hit time + 350, within 0.4 s; after the 3rd a new jab1 waits for readyAt', () => {
+  it('chains jabs 1 → 2 → 3 from each hit time + 290, within 0.4 s; after the 3rd a new jab1 waits for readyAt', () => {
     const f = newFighter(0, T);
     expect(jabAt(f, 0)?.id).toBe('jab1');
-    // readyAt = 0 + 35 hitstop + 350; the chain's next hit counts from the hit time (FR-005).
-    expect(f.readyAt).toBe(385);
-    expect(press(f, 'jab', 349)).toBeNull();
-    expect(jabAt(f, 350)?.id).toBe('jab2');
-    expect(jabAt(f, 350 + 350 + 400, 150)?.id).toBe('jab3');
-    // jab3 hit at 1100 with the finisher hitstop 150: readyAt 1600, so no new jab1 at 1450 (FR-011: 150 + 350).
-    expect(press(f, 'jab', 1450)).toBeNull();
-    expect(jabAt(f, 1600)?.id).toBe('jab1');
+    // readyAt = 0 + 35 hitstop + 290; the chain's next hit counts from the hit time (FR-005).
+    expect(f.readyAt).toBe(325);
+    expect(press(f, 'jab', 289)).toBeNull();
+    expect(jabAt(f, 290)?.id).toBe('jab2');
+    expect(jabAt(f, 290 + 290 + 400, 150)?.id).toBe('jab3');
+    // jab3 hit at 980 with the finisher hitstop 150: readyAt 1420, so no new jab1 at 1270 (FR-011: 150 + 290).
+    expect(press(f, 'jab', 1270)).toBeNull();
+    expect(jabAt(f, 1420)?.id).toBe('jab1');
   });
 
   it('a late jab starts at step 1 again', () => {
     const f = newFighter(0, T);
     jabAt(f, 0);
-    expect(jabAt(f, 350 + 401)?.id).toBe('jab1');
+    expect(jabAt(f, 290 + 401)?.id).toBe('jab1');
   });
 
   it('a branch after the 3rd hit does not wait for the finisher hitstop; a branch ends the chain', () => {
@@ -62,9 +62,9 @@ describe('skills (004 FR-007·008·012 as widened by 006 FR-005, data-model read
   it('ignores a move before readyAt; a whiff waits only the move time (no hitstop)', () => {
     const f = newFighter(0, T);
     jabAt(f, 0, 0);
-    expect(f.readyAt).toBe(350);
-    expect(press(f, 'smash', 349)).toBeNull();
-    expect(press(f, 'smash', 350)).not.toBeNull();
+    expect(f.readyAt).toBe(290);
+    expect(press(f, 'smash', 289)).toBeNull();
+    expect(press(f, 'smash', 290)).not.toBeNull();
   });
 
   it('one readyAt for every move: a whiffed smash holds back a jab and a throw too (006 data-model, widens PR #84)', () => {

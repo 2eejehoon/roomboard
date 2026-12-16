@@ -1,6 +1,7 @@
 // T015: one channel's brawl through RoomSession, with a fake clock.
 import { describe, expect, it } from 'vitest';
-import { makeArena, startPoint } from '../../../src/core/brawl/arena.ts';
+import { buildGrid, makeArena, startPoint } from '../../../src/core/brawl/arena.ts';
+import { positionAt, simulate } from '../../../src/core/brawl/flight.ts';
 import { BrawlSession } from '../../../src/core/brawl/brawl-session.ts';
 import { newFighter } from '../../../src/core/brawl/fighter.ts';
 import { TUNING, type Tuning } from '../../../src/core/brawl/tuning.ts';
@@ -55,7 +56,7 @@ describe('BrawlSession: jab, flight, landing (FR-031, R2, R4)', () => {
       step: 1,
       at: 20_000,
       hitstopMs: 35,
-      readyAt: 20_000 + 35 + 350,
+      readyAt: 20_000 + 35 + 290,
       // r is kept to 2 decimals (1.57), so the push is a hair off +x. A jab is a combo move (006 FR-010): 600 ms.
       // Gauge: 3% dealt × 2 for a, × 3 for b (FR-017).
       gauge: 6,
@@ -79,7 +80,7 @@ describe('BrawlSession: jab, flight, landing (FR-031, R2, R4)', () => {
     const s = await duel();
     await send(s, 'b', { t: 'move', p: [34.5, 1, 4.5], r: 0, a: 'walk' }, 15_000);
     const [swing] = msgs(await send(s, 'a', { t: 'skill', k: 'jab' }, 20_000), 'b', 'swing');
-    expect(swing).toMatchObject({ hits: [], hitstopMs: 0, readyAt: 20_350 });
+    expect(swing).toMatchObject({ hits: [], hitstopMs: 0, readyAt: 20_290 });
   });
 
   it('while flying, b moves are ignored (no peer_moved, no exit) and the landing comes as an event', async () => {
@@ -267,11 +268,11 @@ describe('BrawlSession: counter window (US1-7)', () => {
     expect(s.participant('b')!.fighter!.stunUntil).toBeLessThanOrEqual(swing.readyAt - 80);
   });
 
-  it('a lone jab is a combo move: the combo hitstun 600, and readyAt 385 (006 FR-012)', async () => {
+  it('a lone jab is a combo move: the combo hitstun 600, and readyAt 325 (006 FR-012)', async () => {
     const s = await duel();
     const [swing] = msgs(await send(s, 'a', { t: 'skill', k: 'jab' }, 20_000), 'a', 'swing');
     expect(swing.hits[0]).toMatchObject({ stunMs: TUNING.combo.stunMaxMs, real: 1 });
-    expect(swing.readyAt).toBe(20_385);
+    expect(swing.readyAt).toBe(20_325);
   });
 
   it('guard in front cuts the jab to 0.212; a throw goes through the guard', async () => {
@@ -461,5 +462,145 @@ describe('RoomSession.resetArenas (FR-040, R10)', () => {
     s.connect('d');
     const [welcome] = msgs(await send(s, 'd', { t: 'join', v: 4, deviceKey: key(10) }, 21_100), 'd', 'welcome');
     expect(welcome.arena.blocks).toEqual([]);
+  });
+});
+
+describe('BrawlSession: the chase jump and the spike bounce (FR-007, FR-008, FR-009, R6)', () => {
+  // jab, jab, up + jab: the rise launcher lands on b.
+  async function risen() {
+    const s = await duel();
+    let now = 20_000;
+    let swing = msgs(await send(s, 'a', { t: 'skill', k: 'jab' }, now), 'b', 'swing')[0];
+    now = swing.readyAt;
+    swing = msgs(await send(s, 'a', { t: 'skill', k: 'jab' }, now), 'b', 'swing')[0];
+    now = swing.readyAt;
+    swing = msgs(await send(s, 'a', { t: 'skill', k: 'jab', d: 'up' }, now), 'b', 'swing')[0];
+    expect(swing).toMatchObject({ move: 'rise', hits: [{ peerId: 'b', guarded: false }] });
+    return { s, at: now, swing };
+  }
+
+  it('an air jump within 0.5 s of the launcher jumps from the ground toward where b will be 0.3 s later', async () => {
+    const { s, at, swing } = await risen();
+    const now = at + TUNING.chase.windowMs;
+    const [launch] = msgs(await send(s, 'a', { t: 'air', k: 'jump' }, now), 'b', 'launch');
+    expect(launch).toMatchObject({ peerId: 'a', at: now, launch: { t: now, s: 0, cause: 'chase' } });
+    const a = s.participant('a')!;
+    expect(a.fighter!.airJumps).toBe(TUNING.air.jumps - 1);
+    // The jump meets b: where a's flight is leadMs later is where b's is, within the rounding.
+    const T = TUNING.chase.leadMs / 1000;
+    const [p, v] = [launch.launch.p, launch.launch.v];
+    const meet = [p[0] + v[0] * T, p[1] + v[1] * T - (TUNING.gravity * T * T) / 2, p[2] + v[2] * T];
+    const bf = s.participant('b')!.fighter!.flight!;
+    expect(bf).toEqual(swing.hits[0].launch);
+    const there = positionAt(simulate(bf, buildGrid(arena, new Map()), arena, TUNING), bf, now + TUNING.chase.leadMs, TUNING);
+    // It arrives level with b, standoff metres short along the way across, so b is in front and in reach.
+    expect(Math.abs(meet[1] - there[1])).toBeLessThan(0.02);
+    expect(Math.abs(there[0] - meet[0] - TUNING.chase.standoff)).toBeLessThan(0.02);
+  });
+
+  it('one air jump per launcher: the same jump again, or at 501 ms, is no chase', async () => {
+    const late = await risen();
+    expect(msgs(await send(late.s, 'a', { t: 'air', k: 'jump' }, late.at + TUNING.chase.windowMs + 1), 'b', 'launch')).toEqual([]);
+    const { s, at } = await risen();
+    await send(s, 'a', { t: 'air', k: 'jump' }, at + 100);
+    expect(s.participant('a')!.fighter!).toMatchObject({ chaseUntil: 0, chaseTarget: null });
+  });
+
+  // rise, the chase jump, then down + smash where the jump meets b: a spike.
+  async function spiked() {
+    const { s, at } = await risen();
+    const jumpAt = at + 200;
+    await send(s, 'a', { t: 'air', k: 'jump' }, jumpAt);
+    const now = jumpAt + TUNING.chase.leadMs;
+    const [swing] = msgs(await send(s, 'a', { t: 'skill', k: 'smash', d: 'down' }, now), 'b', 'swing');
+    expect(swing).toMatchObject({ move: 'spike', hits: [{ peerId: 'b', guarded: false }] });
+    expect(swing.hits[0].launch.v[1]).toBeLessThan(0);
+    return { s, now };
+  }
+  // Runs the events in order, keeping what reached a about b.
+  function play(s: RoomSession, until = 40_000) {
+    const seen: (ServerMessage & { peerId: string })[] = [];
+    for (let at = s.nextEventAt(); at !== null && at <= until; at = s.nextEventAt())
+      for (const o of s.runEvents(at).send) if (o.to === 'a' && 'peerId' in o.msg && o.msg.peerId === 'b') seen.push(o.msg as ServerMessage & { peerId: string });
+    return seen;
+  }
+
+  it('the air hits carry the combo on while b flies: the spike is the fourth real hit (US3-1)', async () => {
+    const r = await risen();
+    await send(r.s, 'a', { t: 'air', k: 'jump' }, r.at + 200);
+    const [spike] = msgs(await send(r.s, 'a', { t: 'skill', k: 'smash', d: 'down' }, r.at + 500), 'b', 'swing');
+    expect(spike.hits[0]).toMatchObject({ real: 4, launch: { g: expect.any(Number) } });
+  });
+
+  // PR #140 review (FR-010): flying is no reason to keep the window open; once the stun ends, a hit opens a new window.
+  it('a hit after the launcher stun ends opens a new window even while b still flies', async () => {
+    const r = await risen();
+    const b = r.s.participant('b')!.fighter!;
+    expect(b.stunUntil).toBe(r.at + TUNING.combo.stunMaxMs);
+    b.stunUntil = b.combo.until = r.at + 100; // as if the stun were short: b still flies after it
+    await send(r.s, 'a', { t: 'air', k: 'jump' }, r.at + 200);
+    const [spike] = msgs(await send(r.s, 'a', { t: 'skill', k: 'smash', d: 'down' }, r.at + 500), 'b', 'swing');
+    expect(spike.hits[0]).toMatchObject({ real: 1 });
+  });
+
+  it('a spike that comes down on the floor bounces b up once at half the speed, then b lands', async () => {
+    const { s } = await spiked();
+    const seen = play(s);
+    const bounce = seen.find((m) => m.t === 'launch') as Extract<ServerMessage, { t: 'launch' }>;
+    expect(bounce.launch).toMatchObject({ cause: 'bounce' });
+    expect(bounce.launch.v[1]).toBeGreaterThan(0);
+    expect(Number.isInteger(bounce.launch.p[1])).toBe(true);
+    expect(seen.filter((m) => m.t === 'launch')).toHaveLength(1);
+    expect(seen.at(-1)).toMatchObject({ t: 'landed', end: 'land' });
+    expect(s.participant('b')!.fighter!.combo).toMatchObject({ bounces: 1, spiked: false });
+  });
+
+  it('a guard pressed just before the spike lands techs: b stands, no bounce', async () => {
+    const { s } = await spiked();
+    const landAt = s.nextEventAt()!;
+    // The first event may be a's own landing; guard just before b's.
+    const seen: ServerMessage[] = [];
+    for (let at: number | null = landAt; at !== null; at = s.nextEventAt()) {
+      if (s.participant('b')!.fighter!.flight && at - 50 > 0) await send(s, 'b', { t: 'guard', on: true }, at - 50);
+      for (const o of s.runEvents(at).send) if (o.to === 'a' && 'peerId' in o.msg && o.msg.peerId === 'b') seen.push(o.msg);
+    }
+    expect(seen.filter((m) => m.t === 'launch')).toEqual([]);
+    expect(seen.find((m) => m.t === 'landed')).toMatchObject({ end: 'tech' });
+  });
+
+  // PR #140 review: a teched spike leaves no spike behind, so b's own chase landing after it is a plain landing.
+  it('after a teched spike, b chases a and lands without a bounce', async () => {
+    const { s } = await spiked();
+    for (let at: number | null = s.nextEventAt(); at !== null && s.participant('b')!.fighter!.flight; at = s.nextEventAt()) {
+      if (at - 50 > 0) await send(s, 'b', { t: 'guard', on: true }, at - 50);
+      s.runEvents(at);
+    }
+    await send(s, 'b', { t: 'guard', on: false }, 30_000);
+    for (let at = s.nextEventAt(); at !== null && at < 31_000; at = s.nextEventAt()) s.runEvents(at);
+    expect(s.participant('b')!.fighter!.combo.spiked).toBe(false);
+    const bf = s.participant('b')!.fighter!;
+    [bf.chaseUntil, bf.chaseTarget, bf.stunUntil] = [31_500, 'a', 0];
+    s.participant('a')!.fighter!.flight = { t: 31_000, p: s.participant('a')!.pose.p, v: [0, 6, 0], s: 0, cause: 'air' };
+    expect(msgs(await send(s, 'b', { t: 'air', k: 'jump' }, 31_100), 'b', 'launch')[0]).toMatchObject({ launch: { cause: 'chase' } });
+    const seen = play(s);
+    expect(seen.filter((m) => m.t === 'launch')).toEqual([]);
+    expect(seen.find((m) => m.t === 'landed')).toMatchObject({ end: 'land' });
+  });
+
+  it('a chase jump after the target landed is a normal air jump', async () => {
+    const { s, at } = await risen();
+    const af = s.participant('a')!.fighter!;
+    s.participant('b')!.fighter!.flight = null; // b already landed
+    af.flight = { t: at, p: s.participant('a')!.pose.p, v: [0, 6, 0], s: 0, cause: 'air' };
+    const [launch] = msgs(await send(s, 'a', { t: 'air', k: 'jump' }, at + 100), 'a', 'launch');
+    expect(launch).toMatchObject({ launch: { cause: 'air' } });
+  });
+
+  it('a guarded launcher opens no chase', async () => {
+    const s = await duel();
+    await send(s, 'b', { t: 'guard', on: true }, 19_000);
+    const [swing] = msgs(await send(s, 'a', { t: 'skill', k: 'smash', d: 'up' }, 20_000), 'b', 'swing');
+    expect(swing.hits[0]?.guarded ?? true).toBe(true);
+    expect(s.participant('a')!.fighter!.chaseUntil).toBe(0);
   });
 });

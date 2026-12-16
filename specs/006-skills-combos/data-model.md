@@ -14,7 +14,7 @@ spec의 이름 ↔ 코드 키. 값은 spec과 research R8의 초기값이다. 00
 | 직선 공격 폭의 절반(FR-014, R4) | `area.lineHalfWidth` | 0.5 m |
 | 옆걸음 거리·시간(FR-003) | `sidestep.distance`, `sidestep.ms` | 1 칸, 200 ms |
 | 이음 간격(FR-005) | `jabChainMs`(004) | 400 |
-| 추격 시간(FR-007), 추격 조준 시간(R6) | `chase.windowMs`, `chase.leadMs` | 500, 300 |
+| 추격 시간(FR-007), 추격 조준 시간(R6), 조준 앞 간격(m) | `chase.windowMs`, `chase.leadMs`, `chase.standoff` | 500, 300, 0.5 |
 | 띄우기 횟수, 두 번째부터의 각도(FR-007) | `combo.launches`, `combo.relaunchAngleDeg` | 1, 35 |
 | 바닥 튕김 횟수(FR-009) | `combo.bounces` | 1 |
 | 공중 중력 보정(FR-008) | `combo.gravityPerHit`, `combo.gravityMax` | 0.15, 2 |
@@ -38,12 +38,12 @@ spec의 이름 ↔ 코드 키. 값은 spec과 research R8의 초기값이다. 00
 
 | id | 입력 | height | area | 피해 | base | growth | 각도 | reach | cooldownMs | combo | tier | cost |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| `jab1`·`jab2`·`jab3` | 약(땅, 004) | high | line | 004 | 004 | 004 | 004 | 1.2 | 350 | true | 0 | |
-| `lowKick` | 아래 + 약(땅) | low | line | 4 | 1.5 | 0.2 | 0 | 1.2 | 350 | true | 0 | |
-| `airJab` | 약·아래 + 약(공중) | mid | line | 3 | 1 | 0.1 | 0 | 1.2 | 350 | true | 0 | |
-| `push` | 앞 + 약(분기) | mid | line | 6 | 5 | 0.7 | 20 | 1.2 | 350 | true | 0 | |
-| `rise` | 위 + 약(분기) | mid | line | 5 | 4 | 0.5 | 80 | 1.2 | 350 | true | 0 | |
-| `lowSweep` | 아래 + 약(분기) | low | line | 5 | 3 | 0.4 | 10 | 1.2 | 350 | true | 0 | |
+| `jab1`·`jab2`·`jab3` | 약(땅, 004) | high | line | 004 | 004 | 004 | 004 | 1.2 | 290 | true | 0 | |
+| `lowKick` | 아래 + 약(땅) | low | line | 4 | 1.5 | 0.2 | 0 | 1.2 | 290 | true | 0 | |
+| `airJab` | 약·아래 + 약(공중) | mid | line | 3 | 1 | 0.1 | 0 | 1.2 | 290 | true | 0 | |
+| `push` | 앞 + 약(분기) | mid | line | 6 | 5 | 0.7 | 20 | 1.2 | 290 | true | 0 | |
+| `rise` | 위 + 약(분기) | mid | line | 5 | 4 | 0.5 | 80 | 1.2 | 290 | true | 0 | |
+| `lowSweep` | 아래 + 약(분기) | low | line | 5 | 3 | 0.4 | 10 | 1.2 | 290 | true | 0 | |
 | `smash` | 강(땅, 004) | mid | line | 004 | 004 | 004 | 004 | 1.4 | 800 | cancelOnly | 1 | |
 | `airSmash` | 강(공중) | mid | line | 10 | 5 | 0.9 | 30 | 1.4 | 800 | true | 1 | |
 | `launcher` | 위 + 강(땅) | mid | line | 8 | 5 | 0.6 | 85 | 1.4 | 800 | true | 1 | |
@@ -76,7 +76,7 @@ spec의 이름 ↔ 코드 키. 값은 spec과 research R8의 초기값이다. 00
 
 - 다시 쓰기 시간은 계열마다가 아니라 **하나**다(004 data-model의 기술별 `cooldownUntil`, PR #84 리뷰를 006이 넓힘). FR-016의 "앞 기술의 남은 다시 쓰기 시간 없이"와 엣지 케이스
   "늦은 캔슬은 그 기술의 다시 쓰기 시간이 끝난 뒤에 나간다"는 앞 기술이 다음 기술을 막을 때만 뜻이 있다. 그래서 헛친 강펀치(0.8초)는 잽도 막는다(헛치면 틈이 생김).
-  캔슬이 아끼는 시간은 앞 기술의 다시 쓰기 시간(잽 → 강이면 0.35초)이다.
+  캔슬이 아끼는 시간은 앞 기술의 다시 쓰기 시간(잽 → 강이면 0.29초)이다.
 - attachment는 직렬화 크기 16,384바이트를 넘지 않는다(Cloudflare `serializeAttachment` 상한, research R3). attachment 전체(`peerId`·`connectedAt`·participant, 모든 fighter 필드를 채움)를
   `node:v8` `serialize`로 단위 테스트가 잰다(`tests/core/brawl/attachment.test.ts`, 2026-11-30 기준 863바이트).
 
@@ -102,7 +102,7 @@ ComboState {
 3. **새 창**(`now ≥ c.until`): `real = 1`, launches·bounces·airHits = 0.
    `now − c.closedAt < protectMs`(보호 시간 안, 미만)이면 `n = capped ? protectStartN : n + 1`, 아니면 `n = 1`. 처음(`n = 0`)이면 `n = 1`.
 4. `n ≥ maxHits`면 경직 = 타격 정지, `capped = true`, `closedAt = now + 타격 정지 + breakInvulnMs`, 맞은 사람 `invulnUntil = closedAt`.
-   아니면 경직 = max(타격 정지, round(기본 × decay^(n−1))), 기본 = 콤보 기술·캔슬로 나간 기술이면 `stunMaxMs`, 단발 타격이면 004 경직(min(`hitstunMaxMs`, s × 계수)).
+   아니면 경직 = max(타격 정지, round(기본 × decay^(n−1))), 기본 = 콤보 기술·캔슬로 나간 기술이면 `stunMaxMs`, 단발 타격이면 004 경직(min(`hitstunMaxMs`, s × 계수)). 다시 띄우기가 아닌 띄우기(`rise`·`launcher`·`airLauncher`)는 decay를 곱하지 않는다.
    `capped = false`, `closedAt = now + 경직`.
 5. `until = now + 경직`. `stunUntil = max(stunUntil, until)`.
 

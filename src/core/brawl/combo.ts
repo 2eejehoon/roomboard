@@ -46,7 +46,8 @@ export function comboHit(c: ComboState, hit: ComboHit, now: number, t: Tuning): 
     next.airHits++;
     g = roundTo(Math.min(k.gravityMax, 1 + k.gravityPerHit * next.airHits), t.precision.p);
   }
-  // 4. The cap stuns only the hitstop, then the break invulnerability; else the decayed stun, never under the hitstop.
+  // 4. The cap stuns only the hitstop, then the break invulnerability; else the decayed stun, never under the hitstop. A launcher
+  // that is not a relaunch does not decay, so the chase and its air move still land inside its stun (FR-010).
   let stunMs: number;
   let invulnUntil: number | null = null;
   if (next.n >= k.maxHits) {
@@ -55,7 +56,7 @@ export function comboHit(c: ComboState, hit: ComboHit, now: number, t: Tuning): 
     next.closedAt = invulnUntil = now + stunMs + k.breakInvulnMs;
   } else {
     const base = hit.combo ? k.stunMaxMs : hit.stunMs;
-    stunMs = Math.max(hit.hitstopMs, Math.round(base * k.decay ** (next.n - 1)));
+    stunMs = Math.max(hit.hitstopMs, Math.round(base * (hit.launcher && !relaunch ? 1 : k.decay ** (next.n - 1))));
     next.capped = false;
     next.closedAt = now + stunMs;
   }

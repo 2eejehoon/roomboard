@@ -143,6 +143,7 @@ export const ko = {
   'brawl.place': '놓기',
   'brawl.break': '부수기',
   'brawl.steer': '방향 잡기: {dir}',
+  'brawl.comboHit': '{n} HIT', // FR-027: the combo counter over the one hit
   'brawl.steer.none': '없음',
   'brawl.kind': '블록: {kind}',
   'brawl.kind.dirt': '흙',
