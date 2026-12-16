@@ -26,6 +26,7 @@ import { playable, poseOf } from '../../../core/brawl/pose.ts';
 import { TUNING } from '../../../core/brawl/tuning.ts';
 import type { Pose } from '../../../core/room-session.ts';
 import { impactOf, poseInput, type Impact } from '../../brawl/body.ts';
+import { t } from '../../i18n/t.ts';
 import { LOOKS } from '../../brawl/looks.ts';
 import type { FighterView } from '../../brawl/store.ts';
 import { shadowed } from './RemoteAvatar.tsx';
@@ -154,7 +155,7 @@ function showCombo(el: HTMLSpanElement, c: Impact['combo']) {
   el.style.display = c ? 'inline' : 'none';
   if (!c) return;
   const C = LOOKS.comboHit;
-  const text = `${c.n} HIT`;
+  const text = t('brawl.comboHit', { n: c.n });
   if (el.textContent !== text) el.textContent = text;
   // The count grows with the string and runs hot near its end; each new hit pops it in big.
   const size = Math.min(C.textMax, 1 + C.textGrow * (c.n - C.from));
