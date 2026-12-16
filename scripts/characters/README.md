@@ -18,11 +18,12 @@ node scripts/characters/check.mjs
 
 ## 꼬마 몸 (`CHARACTER_BODY=chibi`, 이전 대표 캐릭터 v2)
 
-`CHARACTER_BODY=chibi .venv-bpy/bin/python scripts/characters/generate.py OUTDIR`(약 5분)는 스타일 가이드 비율의 이전 몸을 같은 이름 `characters.glb`로 만든다. 배포 폴더에 쓰면 젤리를 덮으니 다른 폴더에 낸다.
+`CHARACTER_BODY=chibi .venv-bpy/bin/python scripts/characters/generate.py OUTDIR`(약 5분)는 스타일 가이드 비율의 이전 몸을 `characters-chibi.glb`로 만든다. 배포 파일 이름과 달라 어느 폴더에 내도 젤리를 덮지 않는다.
+`CHARACTER_BODY`는 `jelly`(기본값)와 `chibi`만 받고, 그 밖의 값이면 아무것도 만들지 않고 멈춘다.
 
 - 한 파일에 메시 `body`(몸·얼굴, 깜빡임 모양 키), `hair-0..4`(머리 모양 5)와 동작이 들어 있다. 모든 메시가 한 skin(뼈 21)을 쓰고 화면이 몸과 머리를 한 메시로 합친다.
   파일을 나누지 않는 이유는 research R3.
 - 정점 색 R = 칸 번호(`style.json`의 `slots`, 번호 × `slotStep` / 255), G = 굽은 AO, B = 무늬 세기(볼 터치·머리 광택 띠). 색은 칠하지 않고 화면이 모습마다 uniform으로 준다.
   윗옷 모양은 몸의 구역 칸(`sleeveHi`·`sleeveLo`·`forearm`·`zip`)이 어느 색을 쓸지(`topShapes`)다.
 - 스타일 수치는 `style.json`(가이드 `specs/005-own-characters/style-guide.md`와 같은지 `tests/scripts/character-style.test.ts`가 본다), 예산은 `budget.json`.
-- `TEST_POSE=1`이면 관절 시험 자세 동작을 더 넣고 `characters-testpose.glb`로 따로 낸다(배포 파일을 덮지 않는다).
+- `TEST_POSE=1`이면 꼬마 몸에 관절 시험 자세 동작을 더 넣고 `characters-testpose.glb`로 따로 낸다(배포 파일을 덮지 않는다).
