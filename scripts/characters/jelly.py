@@ -260,16 +260,16 @@ for side, s in (('L', 1), ('R', -1)):
         t = np.clip(np.dot(p - a0, unit(a2 - a0)) / np.linalg.norm(a2 - a0), 0, 1)
         f = np.clip((t - 0.3) / 0.45, 0, 1)
         return {f'upperarm.{side}': 1 - f, f'forearm.{side}': f}
-    if CUTE:  # a soft body-coloured arm that narrows a little, ending in a round paw
+    if CUTE:  # a soft body-coloured arm that narrows a little, ending in a round paw ('top' like the body, so no top shape recolours it)
         ts = np.linspace(0, 1, 9)
-        tube([a0 - d * 0.06 + (a2 - a0 + d * 0.08) * t for t in ts], 0.072 - 0.016 * ts, 'sleeveHi', arm_w, seg=14)
+        tube([a0 - d * 0.06 + (a2 - a0 + d * 0.08) * t for t in ts], 0.072 - 0.016 * ts, 'top', arm_w, seg=14)
     elif SLIM:  # a slim straight arm, a touch fuller toward the hand, and a small round mitt
         ts = np.linspace(0, 1, 9)
         tube([a0 - d * 0.03 + (a2 - a0 + d * 0.05) * t for t in ts], 0.044 + 0.007 * ts, 'sleeveHi', arm_w, seg=12)
     else:
         blob(a0 - d * 0.06, a2 + d * 0.02, 0.086, 0.104, 'sleeveHi', arm_w, seg=14, rings=10)
     hc = a2 + d * (0.06 if CUTE else 0.05 if SLIM else 0.085)
-    ellipsoid(hc, (0.088, 0.08, 0.092) if CUTE else (0.068, 0.063, 0.072) if SLIM else (0.125, 0.115, 0.13), 'sleeveHi' if CUTE else 'glove', f'hand.{side}', rot=oriented(d, up=(0, -1, 0)), seg=18, rings=10)
+    ellipsoid(hc, (0.088, 0.08, 0.092) if CUTE else (0.068, 0.063, 0.072) if SLIM else (0.125, 0.115, 0.13), 'top' if CUTE else 'glove', f'hand.{side}', rot=oriented(d, up=(0, -1, 0)), seg=18, rings=10)
 
 # ---- legs: short thick pillars and wide flat shoes (the toe end bends with the toe bone)
 def shoe_w(p, side):
