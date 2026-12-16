@@ -568,6 +568,34 @@ describe('BrawlSession: the chase jump and the spike bounce (FR-007, FR-008, FR-
     expect(seen.find((m) => m.t === 'landed')).toMatchObject({ end: 'tech' });
   });
 
+  // PR #140 review: a teched spike leaves no spike behind, so b's own chase landing after it is a plain landing.
+  it('after a teched spike, b chases a and lands without a bounce', async () => {
+    const { s } = await spiked();
+    for (let at: number | null = s.nextEventAt(); at !== null && s.participant('b')!.fighter!.flight; at = s.nextEventAt()) {
+      if (at - 50 > 0) await send(s, 'b', { t: 'guard', on: true }, at - 50);
+      s.runEvents(at);
+    }
+    await send(s, 'b', { t: 'guard', on: false }, 30_000);
+    for (let at = s.nextEventAt(); at !== null && at < 31_000; at = s.nextEventAt()) s.runEvents(at);
+    expect(s.participant('b')!.fighter!.combo.spiked).toBe(false);
+    const bf = s.participant('b')!.fighter!;
+    [bf.chaseUntil, bf.chaseTarget, bf.stunUntil] = [31_500, 'a', 0];
+    s.participant('a')!.fighter!.flight = { t: 31_000, p: s.participant('a')!.pose.p, v: [0, 6, 0], s: 0, cause: 'air' };
+    expect(msgs(await send(s, 'b', { t: 'air', k: 'jump' }, 31_100), 'b', 'launch')[0]).toMatchObject({ launch: { cause: 'chase' } });
+    const seen = play(s);
+    expect(seen.filter((m) => m.t === 'launch')).toEqual([]);
+    expect(seen.find((m) => m.t === 'landed')).toMatchObject({ end: 'land' });
+  });
+
+  it('a chase jump after the target landed is a normal air jump', async () => {
+    const { s, at } = await risen();
+    const af = s.participant('a')!.fighter!;
+    s.participant('b')!.fighter!.flight = null; // b already landed
+    af.flight = { t: at, p: s.participant('a')!.pose.p, v: [0, 6, 0], s: 0, cause: 'air' };
+    const [launch] = msgs(await send(s, 'a', { t: 'air', k: 'jump' }, at + 100), 'a', 'launch');
+    expect(launch).toMatchObject({ launch: { cause: 'air' } });
+  });
+
   it('a guarded launcher opens no chase', async () => {
     const s = await duel();
     await send(s, 'b', { t: 'guard', on: true }, 19_000);

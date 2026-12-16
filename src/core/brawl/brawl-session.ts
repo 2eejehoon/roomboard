@@ -264,6 +264,8 @@ export class BrawlSession {
     [me.fighter.airJumps, me.fighter.airRecovers] = [this.tuning.air.jumps, this.tuning.air.recovers];
     // Standing up ends a crouch, like pose.a above: a held crouch comes back with the screen's next move (PR #122 review).
     me.fighter.crouching = false;
+    // Every flight ends here (a land or a tech), so a spike left on a teched flight bounces no later flight (PR #140 review).
+    me.fighter.combo = { ...me.fighter.combo, spiked: false };
     return everyone(members, { t: 'landed', peerId: me.peerId, p, end, at });
   }
 
@@ -300,12 +302,18 @@ export class BrawlSession {
   private air(me: Armed, k: 'jump' | 'recover', members: Participant[], now: number): Outbox {
     const f = me.fighter;
     const l = f.flight;
-    if (k === 'jump' && now <= f.chaseUntil && f.airJumps && canAct(f, now)) return this.chase(me, members, now);
+    // A chase whose target already landed falls back to the normal air jump, so the press still does something (PR #140 review).
+    if (k === 'jump' && now <= f.chaseUntil && f.airJumps && canAct(f, now)) {
+      const chased = this.chase(me, members, now);
+      if (chased !== none) return chased;
+    }
     if (!l || !canAct(f, now) || now <= l.t || !(k === 'jump' ? f.airJumps : f.airRecovers)) return none;
     if (k === 'jump') f.airJumps--;
     else f.airRecovers--;
     const { p, v } = this.here(l, now);
     const up = k === 'jump' ? this.tuning.air.jumpSpeed : this.tuning.air.recoverSpeed;
+    // A jump of one's own is no spiked flight: its landing does not bounce.
+    f.combo = { ...f.combo, spiked: false };
     f.flight = { t: now, p, v: [v[0], up, v[2]], s: l.s, cause: k === 'jump' ? 'air' : 'recover' };
     return everyone(members, { t: 'launch', peerId: me.peerId, at: now, launch: f.flight });
   }
@@ -327,6 +335,7 @@ export class BrawlSession {
     const k = flat > t.chase.standoff ? (flat - t.chase.standoff) / flat : 0;
     const aim: Vec3 = [p[0] + (P[0] - p[0]) * k, P[1], p[2] + (P[2] - p[2]) * k];
     const v = aim.map((x, i) => roundTo((x - p[i]) / T + (i === 1 ? (t.gravity * T) / 2 : 0), t.precision.v) + 0) as Vec3;
+    f.combo = { ...f.combo, spiked: false };
     f.flight = { t: now, p, v, s: 0, cause: 'chase' };
     return everyone(members, { t: 'launch', peerId: me.peerId, at: now, launch: f.flight });
   }
