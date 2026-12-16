@@ -102,7 +102,7 @@ ComboState {
 3. **새 창**(`now ≥ c.until`): `real = 1`, launches·bounces·airHits = 0.
    `now − c.closedAt < protectMs`(보호 시간 안, 미만)이면 `n = capped ? protectStartN : n + 1`, 아니면 `n = 1`. 처음(`n = 0`)이면 `n = 1`.
 4. `n ≥ maxHits`면 경직 = 타격 정지, `capped = true`, `closedAt = now + 타격 정지 + breakInvulnMs`, 맞은 사람 `invulnUntil = closedAt`.
-   아니면 경직 = max(타격 정지, round(기본 × decay^(n−1))), 기본 = 콤보 기술·캔슬로 나간 기술이면 `stunMaxMs`, 단발 타격이면 004 경직(min(`hitstunMaxMs`, s × 계수)).
+   아니면 경직 = max(타격 정지, round(기본 × decay^(n−1))), 기본 = 콤보 기술·캔슬로 나간 기술이면 `stunMaxMs`, 단발 타격이면 004 경직(min(`hitstunMaxMs`, s × 계수)). 다시 띄우기가 아닌 띄우기(`rise`·`launcher`·`airLauncher`)는 decay를 곱하지 않는다.
    `capped = false`, `closedAt = now + 경직`.
 5. `until = now + 경직`. `stunUntil = max(stunUntil, until)`.
 

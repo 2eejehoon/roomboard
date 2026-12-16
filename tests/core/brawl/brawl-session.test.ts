@@ -532,6 +532,17 @@ describe('BrawlSession: the chase jump and the spike bounce (FR-007, FR-008, FR-
     expect(spike.hits[0]).toMatchObject({ real: 4, launch: { g: expect.any(Number) } });
   });
 
+  // PR #140 review (FR-010): flying is no reason to keep the window open; once the stun ends, a hit opens a new window.
+  it('a hit after the launcher stun ends opens a new window even while b still flies', async () => {
+    const r = await risen();
+    const b = r.s.participant('b')!.fighter!;
+    expect(b.stunUntil).toBe(r.at + TUNING.combo.stunMaxMs);
+    b.stunUntil = b.combo.until = r.at + 100; // as if the stun were short: b still flies after it
+    await send(r.s, 'a', { t: 'air', k: 'jump' }, r.at + 200);
+    const [spike] = msgs(await send(r.s, 'a', { t: 'skill', k: 'smash', d: 'down' }, r.at + 500), 'b', 'swing');
+    expect(spike.hits[0]).toMatchObject({ real: 1 });
+  });
+
   it('a spike that comes down on the floor bounces b up once at half the speed, then b lands', async () => {
     const { s } = await spiked();
     const seen = play(s);
