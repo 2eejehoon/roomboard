@@ -64,7 +64,7 @@
 
 ## 자체 제작 캐릭터 (005)
 
-`characters/characters.glb`(몸·머리 모양·동작)는 `scripts/characters/generate.py`로 만든 자체 제작 파일이다(헌법 제품·품질 제약, 판례 2026-11-27-own-assets).
+`characters/characters.glb`(젤리 몸·머리 위 소품·동작)는 `scripts/characters/generate.py`(젤리 몸은 `scripts/characters/jelly.py`)로 만든 자체 제작 파일이다(헌법 제품·품질 제약, 판례 2026-11-27-own-assets, 2026-12-16-jelly-body).
 다시 만드는 명령: `scripts/characters/README.md`(가상환경에 `bpy==5.2.5`·`scikit-image==0.25.2`, `@gltf-transform/cli@4.5.1`로 meshopt).
 
 | 파일 | 만드는 스크립트 |

@@ -5,7 +5,7 @@ import type { Launch } from './flight.ts';
 import type { MoveId } from './moves.ts';
 import type { Tuning } from './tuning.ts';
 
-// The clip names in characters.glb (scripts/characters/generate.py makes exactly these).
+// The clip names a character file may hold (the shipped jelly, scripts/characters/jelly.py, makes 14 of them).
 export const CLIPS = [
   'Idle', 'Walk', 'Run', 'Crouch', 'Stance', 'JumpUp', 'Air', 'Land', 'AirJump', 'Recover',
   'Jab1', 'Jab2', 'Jab3', 'SmashCharge', 'Smash', 'Throw', 'Guard', 'CrouchGuard', 'Roll', 'Sidestep',
@@ -87,7 +87,7 @@ export function poseOf(i: PoseInput, now: number, t: Tuning): PoseOut {
   return own(capital(i.a));
 }
 
-// A character file may hold fewer clips than CLIPS (the shipped file has 7). Each missing clip falls back along this table to
+// A character file may hold fewer clips than CLIPS (the shipped jelly has 14). Each missing clip falls back along this table to
 // the nearest one it has, so the screen still shows a punch for every move and a flinch for every hit. A look only.
 const FALLBACK: Record<string, string> = {
   Jab2: 'Jab1', Jab3: 'Smash', LowKick: 'Jab1', AirJab: 'Jab1', Place: 'Jab1', Throw: 'Smash',
