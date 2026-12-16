@@ -10,8 +10,12 @@ import numpy as np
 from mathutils import Vector, Matrix, Euler
 
 # The shipped character is the jelly since 2026-12-16 (precedent 2026-12-16-jelly-body): this command builds it with jelly.py, so
-# rebuilding characters.glb keeps the jelly. CHARACTER_BODY=chibi builds the earlier body below instead (TEST_POSE is its rig check).
-if os.environ.get('CHARACTER_BODY', 'jelly') == 'jelly' and not os.environ.get('TEST_POSE'):
+# rebuilding characters.glb keeps the jelly. CHARACTER_BODY=chibi builds the earlier body below instead, into characters-chibi.glb so
+# it never replaces the shipped file (TEST_POSE is its rig check, into characters-testpose.glb).
+BODY = os.environ.get('CHARACTER_BODY', 'jelly')
+if BODY not in ('jelly', 'chibi'):  # a typo must not quietly build the chibi over the shipped jelly
+    sys.exit(f'CHARACTER_BODY must be jelly or chibi, not {BODY!r}')
+if BODY == 'jelly' and not os.environ.get('TEST_POSE'):
     sys.exit(subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'jelly.py'), *sys.argv[1:]]).returncode)
 from skimage.measure import marching_cubes
 
@@ -616,7 +620,7 @@ if os.environ.get('TEST_POSE'):  # rig check only (elbows and knees at 90 deg); 
     clip('TestPose', [(1, test, 0), (2, test, 0)])
 
 scene.frame_start, scene.frame_end = 1, 80
-out = os.path.join(OUTDIR, 'characters-testpose.glb' if os.environ.get('TEST_POSE') else 'characters.glb')  # the rig check never overwrites the shipped file
+out = os.path.join(OUTDIR, 'characters-testpose.glb' if os.environ.get('TEST_POSE') else 'characters-chibi.glb')  # neither ever overwrites the shipped jelly
 export(out, [body, arm] + list(hairs.values()), animations=True)
 subprocess.run(['npx', '-y', '@gltf-transform/cli@4.5.1', 'meshopt', '--quantization-volume', 'scene', out, out], check=True, stdout=subprocess.DEVNULL)
 # budget self-check (the full check is check.mjs): one person's LOD0 triangles, the rig, the slot range

@@ -8,3 +8,5 @@ test-results/
 worker-configuration.d.ts
 .venv-bpy/
 public/assets/characters/*-testpose.glb
+public/assets/characters/*-chibi.glb
+__pycache__/
